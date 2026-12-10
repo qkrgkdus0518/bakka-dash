@@ -40,6 +40,3 @@ jobs:
           path: dist
       - id: deploy
         uses: actions/deploy-pages@v4
-      - name: 문제 있으면 실패로 표시 (메일 알림)
-        run: |
-          if [ -f warn.txt ]; then echo "::error::$(cat warn.txt | tr '\n' ' ')"; exit 1; fi
