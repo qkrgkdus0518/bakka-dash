@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>바카캔디 블로그 대시보드</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#edf1ee;--bg2:#f3f6f4;--card:#f8faf8;--card2:#e8eee9;--line:#d9e2dc;--line2:#e6ece8;--text:#34473f;--head:#2c4038;--sub:#5f7369;--mute:#8b9c93;--accent:#6a9e88;--accent2:#4f8570;--asoft:#e0ece5;--green:#5c9a72;--red:#c0756c;--yellow:#a8843a;
+--r-bg:#f6ebe9;--r-bd:#e8cfcb;--r-fg:#a65f57;--y-bg:#f5efe0;--y-bd:#e5d7b4;--y-fg:#8a6824;--g-bg:#e5efe8;--g-bd:#c9dccf;--g-fg:#4b7d5c;--b-bg:#e4eeee;--b-bd:#c8dbdb;--b-fg:#4a7676;
+--c-여행:#7fb3a8;--c-리빙:#a9c48f;--c-맛집:#dcc48c;--c-기타:#cdd6d1;--gb-여행:#dcebe8;--gf-여행:#3f756b;--gb-리빙:#e6eedb;--gf-리빙:#5c7a3c;--gb-맛집:#f3ecd9;--gf-맛집:#8a6d2c;--gb-기타:#e8ece9;--gf-기타:#66786f;
+--ch-text:#6b7d74;--ch-grid:#e3e9e5;--ch-line:#5f9a83;--ch-fill:rgba(95,154,131,.12);--ch-line2:#7fa9b8;--ch-ev:#c4906a;--ch-target:#c0756c;--ch-border:#f8faf8;--src1:#6a9e88;--src2:#9cc3c0;--src3:#c3d39a;--src4:#d3dbd6}
+[data-theme=dark]{color-scheme:dark;--bg:#1c2421;--bg2:#212a26;--card:#252f2b;--card2:#2b3632;--line:#36423d;--line2:#303b37;--text:#d3ddd8;--head:#e2eae6;--sub:#a3b2ab;--mute:#7d8c85;--accent:#7fb39c;--accent2:#93c4ad;--asoft:#2f3f38;--green:#86c09a;--red:#d79a92;--yellow:#d1b06e;
+--r-bg:#3a2b2a;--r-bd:#5a3e3b;--r-fg:#e0a59d;--y-bg:#3a3426;--y-bd:#5a4e33;--y-fg:#dcc085;--g-bg:#273a30;--g-bd:#3a5546;--g-fg:#9cd0ae;--b-bg:#26393a;--b-bd:#3a5556;--b-fg:#9ccfcf;
+--c-여행:#6fa89d;--c-리빙:#95b27c;--c-맛집:#c8b077;--c-기타:#5d6b65;--gb-여행:#2a3d39;--gf-여행:#9fd2c7;--gb-리빙:#34402b;--gf-리빙:#bad59f;--gb-맛집:#403826;--gf-맛집:#e0c88f;--gb-기타:#303a36;--gf-기타:#a8b5af;
+--ch-text:#a3b2ab;--ch-grid:#33403b;--ch-line:#8cc5aa;--ch-fill:rgba(140,197,170,.12);--ch-line2:#8fb8c6;--ch-ev:#d6a27c;--ch-target:#d79a92;--ch-border:#252f2b;--src1:#7fb39c;--src2:#7fa9b8;--src3:#a5b878;--src4:#56635d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-size:14px;line-height:1.5;transition:background .2s,color .2s}
+a{color:inherit}
+.top{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:12px 22px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:19px;letter-spacing:-.5px;margin-right:6px;color:var(--head)}.logo b{color:var(--accent)}
+.nav{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.pill{border:1px solid var(--line);background:var(--card);color:var(--sub);padding:7px 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;white-space:nowrap}
+.pill:hover{border-color:var(--accent);color:var(--text)}
+.pill.on{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--text);padding:7px 12px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap;font-family:inherit}
+.btn:hover{border-color:var(--accent);color:var(--accent2)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.btn.pri:hover{color:var(--card);opacity:.9}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn.on{border-color:var(--accent);background:var(--asoft);color:var(--accent2)}
+.btn.del{color:var(--red)}
+.prof{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 4px;background:var(--card);text-decoration:none}
+.prof img{width:28px;height:28px;border-radius:50%;object-fit:cover}
+.prof span{font-size:12px;color:var(--sub)}
+main{max-width:1240px;margin:0 auto;padding:26px 22px 60px}
+h1{font-size:25px;margin:0 0 6px;letter-spacing:-.5px;color:var(--head)}
+.desc{color:var(--sub);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;min-width:0}
+.card h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px;color:var(--head)}
+.card .cdesc{color:var(--mute);font-size:12px;margin:0 0 14px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.g7{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media(max-width:900px){.g4,.g3,.g7{grid-template-columns:repeat(2,minmax(0,1fr))}.g2,.g21{grid-template-columns:1fr}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;border-left:4px solid var(--accent)}
+.kpi .l{color:var(--sub);font-size:12px;font-weight:700}
+.kpi .v{font-size:25px;font-weight:800;margin:6px 0 4px;letter-spacing:-.5px;color:var(--head)}
+.kpi .s{font-size:12px;color:var(--mute)}
+.up{color:var(--green)}.down{color:var(--red)}.warn{color:var(--yellow)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 16px}
+.chip{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid}
+.chip.r{background:var(--r-bg);border-color:var(--r-bd);color:var(--r-fg)}
+.chip.y{background:var(--y-bg);border-color:var(--y-bd);color:var(--y-fg)}
+.chip.g{background:var(--g-bg);border-color:var(--g-bd);color:var(--g-fg)}
+.chip.b{background:var(--b-bg);border-color:var(--b-bd);color:var(--b-fg)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:var(--card2);color:var(--sub);font-weight:700;text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap;user-select:none}
+th.s{cursor:pointer}th.s:hover{color:var(--accent2)}
+td{padding:9px 10px;border-bottom:1px solid var(--line2);vertical-align:middle}
+td:first-child{white-space:nowrap}
+tr:hover td{background:var(--bg2)}
+.tw{overflow:auto;max-height:620px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.tw th{position:sticky;top:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.b-top{background:var(--g-bg);color:var(--g-fg)}.b-mid{background:var(--b-bg);color:var(--b-fg)}.b-low{background:var(--y-bg);color:var(--y-fg)}.b-out{background:var(--r-bg);color:var(--r-fg)}
+.g-여행{background:var(--gb-여행);color:var(--gf-여행)}.g-리빙{background:var(--gb-리빙);color:var(--gf-리빙)}.g-맛집{background:var(--gb-맛집);color:var(--gf-맛집)}.g-기타{background:var(--gb-기타);color:var(--gf-기타)}
+.tbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+input,select,textarea{background:var(--bg2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:7px 10px;font-size:13px;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+.sec{display:none}.sec.on{display:block}
+.bar{height:10px;background:var(--card2);border-radius:99px;overflow:hidden;flex:1;min-width:120px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.prow{display:flex;align-items:center;gap:10px;margin:9px 0}
+.prow .pl{width:240px;color:var(--sub);font-size:12.5px}
+.prow .pv{width:90px;text-align:right;font-weight:700;font-size:13px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .h{color:var(--mute);font-size:12px;text-align:center;padding:4px;font-weight:700}
+.cal .d{min-height:86px;background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:6px;font-size:11px;min-width:0}
+.cal .d.x{opacity:.4}.cal .d.t{border:2px solid var(--accent)}
+.cal .d .n{color:var(--mute);font-weight:700;margin-bottom:4px}
+.cal .d a{display:block;text-decoration:none;padding:2px 6px;border-radius:6px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modal{position:fixed;inset:0;background:rgba(20,30,26,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal.on{display:flex}
+.mbox{background:var(--card);border:1px solid var(--line);border-radius:18px;width:min(760px,100%);max-height:90vh;overflow:auto;padding:22px}
+.form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--sub);font-weight:600}
+.note{color:var(--mute);font-size:12px;line-height:1.6}
+.empty{color:var(--mute);text-align:center;padding:26px;font-size:13px;border:1px dashed var(--line);border-radius:12px;background:var(--bg2)}
+.ttl{max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;text-decoration:none}
+a.ttl:hover{color:var(--accent2);text-decoration:underline}
+.sub-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.sub-tabs button{background:none;border:0;color:var(--sub);padding:10px 14px;cursor:pointer;font-weight:700;font-size:13px;border-bottom:2px solid transparent;font-family:inherit}
+.sub-tabs button.on{color:var(--accent2);border-color:var(--accent2)}
+.mt{display:none}.mt.on{display:block}
+.cbox{position:relative;height:280px}.cbox.sm{height:220px}
+.day{background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:12px;min-height:118px;display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+.day:hover{border-color:var(--accent)}
+.day.today{border:2px solid var(--accent);background:var(--asoft)}
+.day .dh{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);font-weight:700}
+.day .dt{font-size:12.5px;font-weight:600;color:var(--text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.day .add{color:var(--mute);font-size:12px;margin:auto;text-align:center}
+.grass{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;max-width:300px}
+.grass div{aspect-ratio:1;border-radius:6px;background:var(--card2);font-size:10px;color:var(--mute);display:flex;align-items:center;justify-content:center}
+.grass .p{background:var(--accent);color:var(--card)}.grass .pl2{background:transparent;border:2px dashed var(--accent)}.grass .t{outline:2px solid var(--head);outline-offset:1px}.grass .h{background:none;font-weight:700}
+.chk{display:flex;flex-direction:column;gap:8px}
+.chk label{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:var(--text);cursor:pointer;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;padding:9px 11px}
+.chk label small{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}
+.chk input{margin-top:3px;accent-color:var(--accent)}
+.tip{display:grid;grid-template-columns:28px 1fr;gap:6px 10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line2)}
+.tip b{display:inline-flex;width:24px;height:24px;border-radius:50%;background:var(--asoft);color:var(--accent2);align-items:center;justify-content:center;font-size:12px}
+.tip div{font-size:13px}.tip small{display:block;color:var(--mute);font-size:12px}
+.status{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.st-아이디어{background:var(--card2);color:var(--sub)}.st-작성중{background:var(--y-bg);color:var(--y-fg)}.st-예약{background:var(--b-bg);color:var(--b-fg)}.st-발행{background:var(--g-bg);color:var(--g-fg)}
+.evl{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2);font-size:13px}
+/* 잠금 */
+body.locked .top,body.locked main{display:none}
+#lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:100;padding:20px}
+body:not(.locked) #lock{display:none}
+.lbox{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px 28px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
+.lbox .logo{font-size:21px;margin:0 0 2px}
+.lbox p{margin:0;color:var(--sub);font-size:13px;line-height:1.6}
+.lbox input{padding:11px 12px;font-size:16px;text-align:center;letter-spacing:4px}
+.lbox .btn{padding:11px;font-size:14px}
+.lerr{color:var(--red)!important;min-height:20px;font-weight:600}
+</style>
+</head>
+<body class="locked">
+<div id="lock"><form class="lbox" onsubmit="event.preventDefault();lockSubmit()">
+  <div class="logo">🌿 바카캔디 <b>Blog Dash</b></div>
+  <p>비밀번호를 입력해 주세요</p>
+  <input type="password" id="lPw" placeholder="비밀번호" autocomplete="off" autofocus>
+  <button class="btn pri" id="lBtn" type="submit">열기</button>
+  <p class="lerr" id="lErr"></p>
+</form></div>
+
+<div class="top">
+  <div class="logo">🌿 바카캔디 <b>Blog Dash</b></div>
+  <div class="nav" id="nav"></div>
+  <a class="prof" id="prof" target="_blank"></a>
+  <button class="btn" onclick="location.reload()" title="화면을 잠가요">🔒 잠그기</button>
+  <button class="btn" id="themeBtn" onclick="toggleTheme()">🌙 야간 모드</button>
+  <button class="btn pri" onclick="openModal()">+ 통계 입력</button>
+</div>
+
+<main>
+  <!-- 통합 현황 -->
+  <section class="sec" id="s-overview">
+    <h1>통합 현황</h1>
+    <p class="desc" id="ovDesc"></p>
+    <div class="grid g4" id="ovKpis"></div>
+    <div class="chips" id="ovChips"></div>
+    <div class="grid g21">
+      <div class="card"><h3>🎯 리빙 + 여행 블로그 목표</h3><p class="cdesc">리빙·여행 블로그로 키우기 위한 이번 달 목표 진행률이에요.</p><div id="goalBox"></div></div>
+      <div class="card"><h3>🧭 최근 90일 주제 비중</h3><p class="cdesc">여행 = 국내·해외여행·묵어봄, 리빙 = 리빙·요리</p><div class="cbox sm"><canvas id="cTopic"></canvas></div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h3>📊 월별 발행 수 (주제별)</h3><p class="cdesc">최근 12개월</p><div class="cbox"><canvas id="cMonthly"></canvas></div></div>
+      <div class="card"><h3>📈 방문자 흐름</h3><p class="cdesc">점선 = 이벤트 메모 (예: AI 규제, 로직 변경)</p><div class="cbox"><canvas id="cVisitMini"></canvas></div></div>
+    </div>
+    <div class="card"><h3>🆕 최근 발행 글</h3><p class="cdesc">공감·댓글은 데이터 기준일 기준이에요.</p><div class="tw"><table id="tRecent"></table></div></div>
+  </section>
+
+  <!-- 홈피드 발행 -->
+  <section class="sec" id="s-feed">
+    <h1>홈피드 발행</h1>
+    <p class="desc">매일 블로그 홈·네이버 홈피드에 추천될 만한 글을 계획하고, 발행 전 체크리스트와 노출 결과를 기록합니다.</p>
+    <div class="grid g4" id="fkpis"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="tbar"><h3 style="margin:0;flex:1">🗓 이번 주 발행 플랜</h3><button class="btn pri sm" onclick="openFeed()">+ 글 계획 추가</button></div>
+      <p class="cdesc">오늘부터 7일. 칸을 누르면 그날 글을 계획하거나 수정할 수 있어요.</p>
+      <div class="grid g7" id="week7"></div>
+    </div>
+    <div class="card">
+      <div class="tbar"><h3 style="margin:0;flex:1">📝 발행 계획·기록</h3><span id="feedFilter"></span></div>
+      <div class="tw"><table id="tFeed"></table></div>
+      <p class="note" style="margin-top:10px">· 홈피드 노출 여부와 홈피드 유입 수는 블로그 통계의 유입경로를 보고 직접 기록해 주세요.<br>· 공감·댓글은 입력한 링크(없으면 같은 날짜)의 발행 글에서 가져와요.</p>
+    </div>
+    <div class="grid g21">
+      <div class="card">
+        <h3>✅ 홈피드용 글 체크리스트</h3>
+        <p class="cdesc">네이버 블로그팀 공지와 네이버가 공개한 홈피드 추천 방식(클릭 + 만족도 함께 예측)을 바탕으로 정리했어요. 노출을 보장하는 공식은 아니고 가능성을 높이는 기준이에요.</p>
+        <div id="tips"></div>
+      </div>
+      <div class="card">
+        <h3>🌱 최근 35일 발행 잔디</h3><p class="cdesc">채움 = 발행, 점선 = 계획만 있음, 테두리 = 오늘</p>
+        <div class="grass" id="grass"></div>
+        <div id="feedTopic" style="margin-top:18px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 방문자 추이 -->
+  <section class="sec" id="s-visit">
+    <h1>방문자 추이</h1>
+    <p class="desc">블로그 공개 방문자 수(최근 5일씩 자동 수집)와 직접 입력한 통계를 합쳐서 보여줘요.</p>
+    <div class="grid g4" id="vKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="tbar"><h3 style="margin:0;flex:1">📈 일별 방문자</h3><span id="vRange"></span></div>
+      <p class="cdesc">점선 세로줄 = 이벤트 메모, 빨간 점선 = 하루 방문자 목표</p>
+      <div class="cbox"><canvas id="cVisit"></canvas></div>
+    </div>
+    <div class="grid g3">
+      <div class="card"><h3>📅 요일별 평균 방문자</h3><p class="cdesc">어느 요일에 발행하면 좋을지 참고해요.</p><div class="cbox sm"><canvas id="cDow"></canvas></div></div>
+      <div class="card"><h3>🚪 유입 경로</h3><p class="cdesc" id="srcDesc">통계 입력 → 유입 경로에서 넣어주세요.</p><div class="cbox sm"><canvas id="cSrc"></canvas></div></div>
+      <div class="card"><h3>🔑 유입 키워드</h3><p class="cdesc" id="kwDesc">통계 입력 → 유입 키워드에서 넣어주세요.</p><div id="kwList"></div></div>
+    </div>
+    <div class="card"><h3>🗒 일별 기록</h3><div class="tw"><table id="tDaily"></table></div></div>
+  </section>
+
+  <!-- 검색 노출 -->
+  <section class="sec" id="s-seo">
+    <h1>검색 노출</h1>
+    <p class="desc" id="seoDesc"></p>
+    <div class="grid g4" id="seoKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="tbar"><span id="seoFilter"></span></div>
+      <div class="tw"><table id="tSeo"></table></div>
+      <p class="note" style="margin-top:10px">· 키워드 순위 = 그 키워드로 네이버 블로그 탭 검색 시 이 글의 순위 (30위까지 확인).<br>· 제목 순위 = 글 제목 전체로 검색했을 때 순위. 1위가 아니면 누락·저품질 신호일 수 있어요.<br>· 다른 글 = 같은 키워드에서 내 다른 글이 대신 잡힌 순위.</p>
+    </div>
+  </section>
+
+  <!-- 글별 성과 -->
+  <section class="sec" id="s-posts">
+    <h1>글별 성과</h1>
+    <p class="desc">전체 글의 공감·댓글을 비교해요. 제목 칸을 누르면 글로 이동해요.</p>
+    <div class="grid g4" id="pKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <div class="tbar"><input id="pQ" placeholder="제목 검색" oninput="rPosts()" style="flex:1;min-width:180px"><select id="pG" onchange="rPosts()"><option value="">전체 주제</option><option>여행</option><option>리빙</option><option>맛집</option><option>기타</option></select><select id="pY" onchange="rPosts()"></select></div>
+      <div class="tw"><table id="tPosts"></table></div>
+    </div>
+  </section>
+
+  <!-- 발행 캘린더 -->
+  <section class="sec" id="s-cal">
+    <h1>발행 캘린더</h1>
+    <p class="desc">날짜별로 어떤 주제를 발행했는지 한눈에 봐요. 홈피드 탭에서 계획한 글도 점선으로 표시돼요.</p>
+    <div class="card">
+      <div class="tbar"><button class="btn sm" onclick="calMove(-1)">◀</button><h3 style="margin:0" id="calT"></h3><button class="btn sm" onclick="calMove(1)">▶</button><button class="btn sm" onclick="calM=TODAY.slice(0,7);rCal()">이번 달</button><span style="flex:1"></span><span id="calLegend"></span></div>
+      <div class="cal" id="cal"></div>
+      <div id="calSum" class="note" style="margin-top:12px"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 통계 입력 모달 -->
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="mbox">
+    <div style="display:flex;align-items:center;margin-bottom:8px"><h3 style="margin:0;flex:1">통계 입력</h3><button class="btn sm" onclick="closeModal()">닫기</button></div>
+    <div class="sub-tabs" id="mtabs"></div>
+    <div class="mt" id="mt-daily">
+      <p class="note">블로그 관리 → 통계에서 본 값을 넣어주세요. 비워둔 칸은 저장하지 않아요. 같은 날짜를 다시 넣으면 덮어써요.</p>
+      <div class="form">
+        <label>날짜<input type="date" id="fDate"></label>
+        <label>방문자 수<input type="number" id="fVisit"></label>
+        <label>조회수<input type="number" id="fViews"></label>
+        <label>평균 사용 시간(초)<input type="number" id="fTime"></label>
+        <label>재방문율(%)<input type="number" id="fRevisit"></label>
+        <label>구독자(이웃) 수<input type="number" id="fSubs"></label>
+      </div>
+      <div style="margin-top:12px"><button class="btn pri" onclick="saveDaily()">저장</button></div>
+      <hr style="border-color:var(--line);margin:18px 0">
+      <label class="note">여러 날 한 번에 넣기: 한 줄에 <b>날짜, 방문자, 조회수</b> (엑셀에서 복사해도 돼요)</label>
+      <textarea id="fBulk" rows="5" style="width:100%;margin-top:6px" placeholder="2026-12-01, 95, 210&#10;2026-12-02, 88, 180"></textarea>
+      <div style="margin-top:8px"><button class="btn" onclick="saveBulk()">한꺼번에 저장</button></div>
+    </div>
+    <div class="mt" id="mt-src">
+      <p class="note">통계 → 유입분석 → 유입경로의 비율(%)을 넣어주세요. 홈피드 유입은 "블로그·홈피드"에 넣으면 돼요.</p>
+      <div class="form">
+        <label>기간 이름<input id="sLabel" placeholder="예) 12월 1주"></label>
+        <label>검색(%)<input type="number" id="sSearch"></label>
+        <label>블로그·홈피드(%)<input type="number" id="sFeed"></label>
+        <label>SNS·외부(%)<input type="number" id="sSns"></label>
+        <label>기타(%)<input type="number" id="sEtc"></label>
+      </div>
+      <div style="margin-top:12px"><button class="btn pri" onclick="saveSrc()">저장</button></div>
+      <div id="srcHist" style="margin-top:14px"></div>
+    </div>
+    <div class="mt" id="mt-kw">
+      <p class="note">통계 → 유입분석 → 검색 유입 키워드. 한 줄에 <b>키워드, 유입수</b></p>
+      <label class="note">기간 이름 <input id="kLabel" placeholder="예) 12월 1주"></label>
+      <textarea id="kText" rows="8" style="width:100%;margin-top:8px" placeholder="수도권 온천 추천, 32&#10;한라산 우중산행, 18"></textarea>
+      <div style="margin-top:8px"><button class="btn pri" onclick="saveKw()">저장</button></div>
+      <div id="kwHist" style="margin-top:14px"></div>
+    </div>
+    <div class="mt" id="mt-ev">
+      <p class="note">방문자가 갑자기 변한 이유를 메모해요 (예: 네이버 AI 규제 시작, 로직 변경, 글 대량 발행). 그래프에 점선으로 표시돼요.</p>
+      <div class="form" style="grid-template-columns:160px 1fr auto;align-items:end">
+        <label>날짜<input type="date" id="eDate"></label>
+        <label>메모<input id="eMemo" placeholder="예) 네이버 AI 규제 시작"></label>
+        <button class="btn pri" onclick="saveEv()">추가</button>
+      </div>
+      <div id="evList" style="margin-top:14px"></div>
+    </div>
+    <div class="mt" id="mt-set">
+      <div class="form">
+        <label>주간 발행 목표(개)<input type="number" id="tWeek"></label>
+        <label>리빙+여행 목표 비중(%)<input type="number" id="tShare"></label>
+        <label>하루 방문자 목표<input type="number" id="tVisit"></label>
+      </div>
+      <div style="margin-top:12px"><button class="btn pri" onclick="saveSet()">설정 저장</button></div>
+      <hr style="border-color:var(--line);margin:18px 0">
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="exportData()">입력값 내보내기(JSON)</button><label class="btn">불러오기<input type="file" accept=".json" style="display:none" onchange="importData(this)"></label><button class="btn del" onclick="resetData()">입력값 초기화</button></div>
+      <p class="note" style="margin-top:10px">· 직접 입력한 값은 이 브라우저에 암호화돼 저장돼요. 다른 PC·브라우저로 옮길 땐 내보내기 → 불러오기를 써주세요.<br>· 30분 동안 아무 조작이 없으면 자동으로 잠겨요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 홈피드 글 모달 -->
+<div class="modal" id="fmodal" onclick="if(event.target===this)closeFeed()">
+  <div class="mbox">
+    <div style="display:flex;align-items:center;margin-bottom:12px"><h3 style="margin:0;flex:1" id="fmTitle">홈피드 글 계획</h3><button class="btn sm" onclick="closeFeed()">닫기</button></div>
+    <div class="form">
+      <label>발행일<input type="date" id="ffDate"></label>
+      <label>주제<select id="ffG"><option>여행</option><option>리빙</option><option>맛집</option><option>기타</option></select></label>
+      <label>상태<select id="ffSt"><option>아이디어</option><option>작성중</option><option>예약</option><option>발행</option></select></label>
+    </div>
+    <div class="form" style="grid-template-columns:1fr;margin-top:10px">
+      <label>세부 주제 (주제 1 + 인접 관심사 1 + 구체 상황 1)<input id="ffSub" placeholder="예) 강아지 동반 · 겨울 · 수도권 온천"></label>
+      <label>제목 <span id="ffLen" class="note"></span><input id="ffTitle" oninput="ffLen.textContent=this.value.length+'자'" placeholder="예) 수도권 온천 추천, 강아지랑 겨울에 가보니 여기가 제일 편했어요"></label>
+      <label>발행 글 링크 (발행 후)<input id="ffUrl" placeholder="https://blog.naver.com/peppermintwithcandy/..."></label>
+    </div>
+    <div class="form" style="margin-top:10px">
+      <label>홈피드 노출<select id="ffFeed"><option>미확인</option><option>노출</option><option>미노출</option></select></label>
+      <label>홈피드 유입 수<input type="number" id="ffIn"></label>
+      <label>메모<input id="ffMemo" placeholder="반응, 배운 점"></label>
+    </div>
+    <h3 style="margin:18px 0 8px;font-size:14px">발행 전 체크리스트 <span id="ffScore" class="badge b-mid"></span></h3>
+    <div class="chk" id="ffChk"></div>
+    <div style="margin-top:16px;display:flex;gap:8px"><button class="btn pri" onclick="saveFeed()">저장</button><button class="btn del" id="ffDel" onclick="delFeed()">삭제</button></div>
+  </div>
+</div>
+
+<script type="application/json" id="enc">__ENC__</script>
+<script>
+const LK='bakkaDash.fx',OLD='bakkaDash.v1',THK='bakkaDash.theme';
+document.documentElement.dataset.theme=localStorage.getItem(THK)||'light';
+const ENC=JSON.parse(document.getElementById('enc').textContent);
+const _te=new TextEncoder(),_td=new TextDecoder();
+const _b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const _ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let _SK=null;
+async function _derive(pw,salt){const k=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ENC.it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function _dec(key,iv,ct){return _td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:_ub64(iv)},key,_ub64(ct)))}
+window.__persist=async obj=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},_SK,_te.encode(JSON.stringify(obj)));localStorage.setItem(LK,JSON.stringify({iv:_b64(iv),ct:_b64(ct)}));localStorage.setItem(THK,obj.theme||'light')};
+let _busy=false;
+async function lockSubmit(){if(_busy)return;const pw=lPw.value;lErr.textContent='';
+  if(!pw){lErr.textContent='비밀번호를 입력해 주세요';return}
+  if(!window.crypto||!crypto.subtle){lErr.textContent='이 브라우저에선 열 수 없어요 (크롬·엣지 권장)';return}
+  _busy=true;lBtn.textContent='여는 중...';
+  let code;
+  try{code=await _dec(await _derive(pw,_ub64(ENC.salt)),ENC.iv,ENC.ct)}
+  catch(e){_busy=false;lBtn.textContent='열기';lErr.textContent='비밀번호가 달라요';lPw.value='';lPw.focus();return}
+  _SK=await _derive(pw,_te.encode('bakkaDash-store-v1'));
+  let st=null;const L=localStorage.getItem(LK);
+  if(L){try{const o=JSON.parse(L);st=JSON.parse(await _dec(_SK,o.iv,o.ct))}catch(e){st=null}}
+  if(!st){try{st=JSON.parse(localStorage.getItem(OLD)||'null')}catch(e){}if(st)localStorage.removeItem(OLD)}
+  window.__ST=st||{};lPw.value='';document.body.classList.remove('locked');
+  const s=document.createElement('script');s.textContent=code;document.body.appendChild(s);
+  let last=Date.now();['mousemove','keydown','click','scroll','touchstart'].forEach(e=>addEventListener(e,()=>last=Date.now(),{passive:true}));
+  setInterval(()=>{if(Date.now()-last>30*60*1000)location.reload()},30000);
+}
+</script>
+</body>
+</html>
