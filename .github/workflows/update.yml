@@ -1,9 +1,20 @@
 name: 대시보드 자동 업데이트
+run-name: "대시보드 업데이트 · ${{ inputs.request_id || github.event_name }}"
 on:
   schedule:
     - cron: '0 0 * * *'    # 매일 오전 9시 (한국시간)
     - cron: '30 14 * * *'  # 매일 밤 11시 30분 (한국시간)
   workflow_dispatch:
+    inputs:
+      refresh_mode:
+        description: 'quick: 최신 글·통계 / full: 검색 순위도 전체 재검사'
+        type: choice
+        options: [quick, full]
+        default: quick
+      request_id:
+        description: '대시보드 동기화 요청 ID (자동 입력)'
+        type: string
+        required: false
 permissions:
   contents: write
   pages: write
@@ -26,7 +37,7 @@ jobs:
         run: node build.mjs
         env:
           DASH_PW: ${{ secrets.DASH_PW }}
-          FORCE_RANK: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          FORCE_RANK: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh_mode == 'full' && '1' || '' }}
       - name: 기록 저장
         run: |
           git config user.name "github-actions[bot]"
@@ -40,3 +51,4 @@ jobs:
           path: dist
       - id: deploy
         uses: actions/deploy-pages@v4
+
