@@ -304,5 +304,11 @@ function importData(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try
 function resetData(){if(confirm('직접 입력한 값을 모두 지울까요? (자동 수집 데이터는 그대로예요)')){ST={theme:ST.theme};norm();DATA.visitors.forEach(v=>{if(!v.partial)ST.autoV[v.date]=v.cnt});save();closeModal();refresh()}}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();closeFeed()}});
 
+// ===== 업데이트 상태 경고 =====
+(function(){const msgs=[...(DATA.warnings||[])];
+  if(DATA.updatedAt){const up=new Date(DATA.updatedAt.replace(' ','T')+':00+09:00');const hrs=(Date.now()-up)/36e5;if(hrs>36)msgs.unshift(`자동 업데이트가 ${Math.floor(hrs/24)}일째 멈춰 있어요 (마지막 ${DATA.updatedAt})`)}
+  if(!msgs.length)return;const b=document.createElement('div');b.className='chip r';b.style.cssText='display:block;margin:0 0 18px;padding:12px 16px;border-radius:12px;font-size:13px;line-height:1.7';
+  b.innerHTML='⚠️ <b>데이터 업데이트에 문제가 있어요</b><br>'+msgs.map(m=>'· '+esc(m)).join('<br>')+'<br><span style="font-weight:500">네이버 구조가 바뀌었을 수 있어요. GitHub bakka-dash → Actions에서 Run workflow를 한 번 눌러보고, 그래도 계속 뜨면 Aside에 "대시보드 업데이트 고쳐줘"라고 말해주세요.</span>';
+  document.querySelector('main').prepend(b)})();
 const RENDER={overview:rOverview,feed:rFeed,visit:rVisit,seo:rSeo,posts:rPosts,cal:rCal};
 go((location.hash||'#overview').slice(1)||'overview');

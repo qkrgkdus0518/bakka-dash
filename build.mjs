@@ -7,6 +7,7 @@ const H = { headers: { Referer: 'https://m.blog.naver.com/' + B, 'User-Agent': U
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const kstD = ms => new Date(ms + 9 * 36e5);
 const kst = ms => kstD(ms).toISOString().slice(0, 10);
+const dAdd = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const dDiff = (a, b) => Math.round((new Date(a + 'T00:00:00Z') - new Date(b + 'T00:00:00Z')) / 864e5);
 const TODAY = kst(Date.now());
 const NOW = kstD(Date.now()).toISOString().slice(0, 16).replace('T', ' ');
@@ -14,6 +15,7 @@ const PW = process.env.DASH_PW;
 if (!PW) throw new Error('DASH_PW secret이 없어요');
 const WINDOW = 180;      // 순위 확인 대상: 최근 180일 글
 const RH_KEEP = 90;      // 글별 순위 기록 보관 개수
+const WARN = [];         // 일부 수집 실패 경고 (사이트 배너 + GitHub 실패 메일)
 
 async function get(url, as = 'json', opt = H) {
   for (let i = 0; i < 3; i++) {
@@ -52,10 +54,11 @@ try {
     if (d < TODAY) hist.visitors[d] = +m[2]; else if (d === TODAY) today = { date: d, cnt: +m[2] };
   }
 } catch (e) { console.log('방문자 수집 실패', e.message); }
+if (!hist.visitors[dAdd(TODAY, -1)]) WARN.push('방문자 수를 가져오지 못했어요');
 
 // 4) 태그 (최근 3일 글은 매일 새로, 나머지는 저장된 값 사용)
 const targets = posts.filter(p => dDiff(TODAY, p.date) <= WINDOW);
-let tagFetched = 0;
+let tagFetched = 0, tagFail = 0;
 for (const p of targets) {
   const fresh = dDiff(TODAY, p.date) <= 3;
   if (hist.tags[p.no] && !(fresh && hist.tagAt[p.no] !== TODAY)) continue;
@@ -64,10 +67,11 @@ for (const p of targets) {
     // 본문에 넣은 해시태그(#태그) = 글 태그. 첫 번째 태그를 대표 키워드로 씀
     hist.tags[p.no] = [...new Set([...t.matchAll(/class="__se-hash-tag"[^>]*>\s*#([^<]+)</g)].map(m => m[1].trim()).filter(Boolean))].slice(0, 10);
     hist.tagAt[p.no] = TODAY; tagFetched++;
-  } catch (e) { console.log('태그 실패', p.no); }
+  } catch (e) { console.log('태그 실패', p.no); tagFail++; }
   await sleep(300);
 }
 console.log('태그 새로 확인', tagFetched);
+if (tagFail && !tagFetched) WARN.push('글 태그를 가져오지 못했어요');
 
 // 5) 키워드 정하기: 직접 지정 > 첫 번째 태그 > 자동 추정
 const STOP = new Set(['추천', '후기', '솔직후기', '리뷰', '방문', '직접', '내돈내산', '정리', '소개', '방법', '먹어봤어요', '다녀왔어요', '추천해요', '알려드릴게요']);
@@ -109,6 +113,8 @@ if (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1' || missing.length)
     } catch (e) { fail++; }
   }
   console.log(`순위 확인: ${list.length}개 중 성공 ${ok}, 실패 ${fail}`);
+  if (list.length && fail > ok) WARN.push(`검색 순위 확인이 대부분 실패했어요 (${list.length}개 중 ${fail}개)`);
+  else if (list.length >= 10 && ok && targets.every(p => !hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY || (!hist.ranks[p.no].kwRank && !hist.ranks[p.no].titleRank))) WARN.push('검색 순위가 전부 30위 밖으로 나와요 (검색 결과 구조가 바뀌었을 수 있어요)');
   if (ok) {
     hist.rankedAt = TODAY;
     const rs = targets.map(p => hist.ranks[p.no]).filter(r => r && r.at === TODAY);
@@ -122,7 +128,7 @@ const DATA = {
   checkedAt: TODAY, updatedAt: NOW, rankedAt: hist.rankedAt || null,
   blog: { id: B, name: info.blogName, nick: info.nickName, subscribers: info.subscriberCount, totalVisitors: info.totalVisitorCount, profile: info.profileImagePath },
   visitors: Object.entries(hist.visitors).sort().map(([date, cnt]) => ({ date, cnt })),
-  today, subsHist: hist.subs, seoDaily: hist.seoDaily,
+  today, subsHist: hist.subs, seoDaily: hist.seoDaily, warnings: WARN,
   posts: posts.map(p => {
     const o = { no: p.no, title: p.title, date: p.date, h: p.h, cat: p.cat, s: p.s, c: p.c, thumb: p.thumb, url: p.url };
     if (hist.tags[p.no]?.length) o.tags = hist.tags[p.no].slice(0, 6);
@@ -145,4 +151,5 @@ const shell = await fs.readFile('shell.html', 'utf8');
 await fs.mkdir('dist', { recursive: true });
 await fs.writeFile('dist/index.html', shell.replace('__ENC__', () => JSON.stringify({ it, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
 await fs.writeFile('history.json', JSON.stringify(hist, null, 1));
+if (WARN.length) { await fs.writeFile('warn.txt', WARN.join('\n')); console.log('⚠ 경고:', WARN.join(' / ')); }
 console.log(`완료: 글 ${posts.length}개, 방문자 기록 ${DATA.visitors.length}일, 오늘 ${today ? today.cnt : '-'}명, 구독자 ${info.subscriberCount}`);
