@@ -129,7 +129,7 @@ body:not(.locked) #lock{display:none}
 .lbox{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px 28px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
 .lbox .logo{font-size:21px;margin:0 0 2px}
 .lbox p{margin:0;color:var(--sub);font-size:13px;line-height:1.6}
-.lbox input{padding:11px 12px;font-size:16px;text-align:center;letter-spacing:4px}
+.lbox input[type="password"]{padding:11px 12px;font-size:16px;text-align:center;letter-spacing:4px}
 .lbox .btn{padding:11px;font-size:14px}
 .lerr{color:var(--red)!important;min-height:20px;font-weight:600}
 </style>
@@ -139,6 +139,8 @@ body:not(.locked) #lock{display:none}
   <div class="logo">🌿 바카캔디 <b>Blog Dash</b></div>
   <p>비밀번호를 입력해 주세요</p>
   <input type="password" id="lPw" placeholder="비밀번호" autocomplete="off" autofocus>
+  <label style="display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px"><input type="checkbox" id="lRemember">이 브라우저에서 24시간 잠금 해제 유지</label>
+  <p style="font-size:11px">개인 기기에서만 선택하세요. 비밀번호 원문은 저장하지 않아요.</p>
   <button class="btn pri" id="lBtn" type="submit">열기</button>
   <p class="lerr" id="lErr"></p>
 </form></div>
@@ -147,7 +149,8 @@ body:not(.locked) #lock{display:none}
   <div class="logo">🌿 바카캔디 <b>Blog Dash</b></div>
   <div class="nav" id="nav"></div>
   <a class="prof" id="prof" target="_blank"></a>
-  <button class="btn" onclick="location.reload()" title="화면을 잠가요">🔒 잠그기</button>
+  <button class="btn" onclick="lockNow()" title="24시간 유지도 해제하고 화면을 잠가요">🔒 잠그기</button>
+  <span id="unlockStatus" class="note" role="status" aria-live="polite"></span>
   <button class="btn" id="themeBtn" onclick="toggleTheme()">🌙 야간 모드</button>
   <button class="btn pri" onclick="openModal()">+ 통계 입력</button>
 </div>
@@ -327,7 +330,7 @@ body:not(.locked) #lock{display:none}
       <div style="margin-top:12px"><button class="btn pri" onclick="saveSet()">설정 저장</button></div>
       <hr style="border-color:var(--line);margin:18px 0">
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="exportData()">입력값 내보내기(JSON)</button><label class="btn">불러오기<input type="file" accept=".json" style="display:none" onchange="importData(this)"></label><button class="btn del" onclick="resetData()">입력값 초기화</button></div>
-      <p class="note" style="margin-top:10px">· 직접 입력한 값은 이 브라우저에 암호화돼 저장돼요. 다른 PC·브라우저로 옮길 땐 내보내기 → 불러오기를 써주세요.<br>· 30분 동안 아무 조작이 없으면 자동으로 잠겨요.</p>
+      <p class="note" style="margin-top:10px">· 직접 입력한 값은 이 브라우저에 암호화돼 저장돼요. 다른 PC·브라우저로 옮길 땐 내보내기 → 불러오기를 써주세요.<br>· 24시간 유지를 선택하면 처음 열었던 시각부터 24시간만 유지돼요. 다시 방문해도 기간은 늘어나지 않아요. 선택하지 않으면 30분 미사용 시 잠겨요. ‘잠그기’를 누르면 유지 정보도 삭제돼요.</p>
     </div>
   </div>
 </div>
@@ -365,41 +368,88 @@ const ENC=JSON.parse(document.getElementById('enc').textContent);
 const _te=new TextEncoder(),_td=new TextDecoder();
 const _b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
 const _ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-let _SK=null;
-async function _derive(pw,salt){const k=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ENC.it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+const _REM_DB='bakkaDash.deviceUnlock.v1',_REM_EPOCH='bakkaDash.lockEpoch.v1',_REM_TTL=24*60*60*1000;
+let _SK=null,_syncBase=null,_busy=false,_locking=false,_rememberUntil=0,_lastActivity=Date.now();
+async function _deriveFrom(base,salt,it,usages=['encrypt','decrypt']){return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,usages)}
+async function _derive(pw,salt){const base=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);return _deriveFrom(base,salt,ENC.it)}
 async function _dec(key,iv,ct){return _td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:_ub64(iv)},key,_ub64(ct)))}
-window.__persist=async obj=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},_SK,_te.encode(JSON.stringify(obj)));localStorage.setItem(LK,JSON.stringify({iv:_b64(iv),ct:_b64(ct)}));localStorage.setItem(THK,obj.theme||'light')};
-
-// 비밀번호 원문 대신 메모리의 비추출 PBKDF2 키로 새 배포 데이터만 복호화해요.
-let _syncBase=null;
+window.__persist=async obj=>{if(!_SK||_locking)return;const key=_SK,iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,_te.encode(JSON.stringify(obj)));if(_locking)return;localStorage.setItem(LK,JSON.stringify({iv:_b64(iv),ct:_b64(ct)}));localStorage.setItem(THK,obj.theme||'light')};
+function _rememberStore(action,value){return new Promise((resolve,reject)=>{
+  const open=indexedDB.open(_REM_DB,1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('keys');
+  open.onerror=()=>reject(Error('브라우저에 잠금 해제 정보를 저장하지 못했어요.'));
+  open.onblocked=()=>reject(Error('다른 탭을 닫고 다시 시도해 주세요.'));
+  open.onsuccess=()=>{
+    const db=open.result,tx=db.transaction('keys',action==='read'?'readonly':'readwrite'),store=tx.objectStore('keys');
+    const req=action==='read'?store.get('current'):action==='write'?store.put(value,'current'):store.delete('current');
+    let result;req.onsuccess=()=>result=req.result;
+    tx.oncomplete=()=>{db.close();resolve(result)};
+    tx.onerror=tx.onabort=()=>{db.close();reject(Error('브라우저의 잠금 해제 정보를 읽거나 저장하지 못했어요.'))};
+  };
+})}
+async function _forgetRemembered(){_rememberUntil=0;await _rememberStore('delete').catch(()=>{})}
+function _isRememberValid(record){return !!record&&record.base?.extractable===false&&record.key?.extractable===false&&record.epoch===(localStorage.getItem(_REM_EPOCH)||'0')&&Number.isFinite(record.issuedAt)&&record.issuedAt<=Date.now()&&record.expiresAt===record.issuedAt+_REM_TTL&&record.expiresAt>Date.now()}
+async function _keepFor24Hours(){const issuedAt=Date.now(),expiresAt=issuedAt+_REM_TTL;await _rememberStore('write',{base:_syncBase,key:_SK,issuedAt,expiresAt,epoch:localStorage.getItem(_REM_EPOCH)||'0'});_rememberUntil=expiresAt}
+function _unlockNote(){const el=document.getElementById('unlockStatus');if(!el)return;el.textContent=_rememberUntil?'잠금 해제 유지: '+new Date(_rememberUntil).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+'까지':'이 탭에서만 열림 · 30분 미사용 시 잠금'}
+async function lockNow(broadcast=true){
+  if(_locking)return;_locking=true;
+  if(broadcast)localStorage.setItem(_REM_EPOCH,crypto.randomUUID());
+  document.body.classList.add('locked');document.querySelectorAll('.modal.on').forEach(el=>el.classList.remove('on'));
+  _SK=null;_syncBase=null;
+  await _forgetRemembered();location.reload();
+}
+function _checkSession(){if(document.body.classList.contains('locked')||_locking)return;if(_rememberUntil){if(Date.now()>=_rememberUntil)lockNow()}else if(Date.now()-_lastActivity>30*60*1000)lockNow()}
+addEventListener('storage',e=>{if(e.key===_REM_EPOCH&&!document.body.classList.contains('locked'))lockNow(false)});
+['mousemove','keydown','click','scroll','touchstart'].forEach(e=>addEventListener(e,()=>_lastActivity=Date.now(),{passive:true}));
+addEventListener('focus',_checkSession);document.addEventListener('visibilitychange',()=>{if(!document.hidden)_checkSession()});setInterval(_checkSession,15000);
 window.__readLatestData=async enc=>{
-  if(!_syncBase)throw Error('대시보드를 다시 열어 주세요.');
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:_ub64(enc.salt),iterations:enc.it,hash:'SHA-256'},_syncBase,{name:'AES-GCM',length:256},false,['decrypt']);
-  const code=await _dec(key,enc.iv,enc.ct);
-  const start='const DATA = ',end=';\nconst GROUP_OF';
-  const at=code.indexOf(end);
+  if(!_syncBase||_locking)throw Error('대시보드를 다시 열어 주세요.');
+  const key=await _deriveFrom(_syncBase,_ub64(enc.salt),enc.it,['decrypt']);
+  const code=await _dec(key,enc.iv,enc.ct),start='const DATA = ',end=';\nconst GROUP_OF',at=code.indexOf(end);
   if(!code.startsWith(start)||at<0)throw Error('새 데이터 형식이 달라요.');
   return JSON.parse(code.slice(start.length,at));
 };
-
-let _busy=false;
-async function lockSubmit(){if(_busy)return;const pw=lPw.value;lErr.textContent='';
-  if(!pw){lErr.textContent='비밀번호를 입력해 주세요';return}
-  if(!window.crypto||!crypto.subtle){lErr.textContent='이 브라우저에선 열 수 없어요 (크롬·엣지 권장)';return}
-  _busy=true;lBtn.textContent='여는 중...';
-  let code;
-  try{code=await _dec(await _derive(pw,_ub64(ENC.salt)),ENC.iv,ENC.ct)}
-  catch(e){_busy=false;lBtn.textContent='열기';lErr.textContent='비밀번호가 달라요';lPw.value='';lPw.focus();return}
-  _syncBase=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);
-  _SK=await _derive(pw,_te.encode('bakkaDash-store-v1'));
-  let st=null;const L=localStorage.getItem(LK);
-  if(L){try{const o=JSON.parse(L);st=JSON.parse(await _dec(_SK,o.iv,o.ct))}catch(e){st=null}}
-  if(!st){try{st=JSON.parse(localStorage.getItem(OLD)||'null')}catch(e){}if(st)localStorage.removeItem(OLD)}
-  window.__ST=st||{};lPw.value='';document.body.classList.remove('locked');
-  const s=document.createElement('script');s.textContent=code;document.body.appendChild(s);
-  let last=Date.now();['mousemove','keydown','click','scroll','touchstart'].forEach(e=>addEventListener(e,()=>last=Date.now(),{passive:true}));
-  setInterval(()=>{if(Date.now()-last>30*60*1000)location.reload()},30000);
+async function _savedState(){
+  const raw=localStorage.getItem(LK);
+  if(raw){try{const obj=JSON.parse(raw);return JSON.parse(await _dec(_SK,obj.iv,obj.ct))}catch(e){throw Error('기존 입력값을 열지 못했어요. 데이터 보호를 위해 덮어쓰지 않았어요. 이전 비밀번호로 저장된 값인지 확인해 주세요.')}}
+  try{const old=JSON.parse(localStorage.getItem(OLD)||'null');if(old){localStorage.removeItem(OLD);return old}}catch(e){}
+  return {};
 }
+async function _showDashboard(code){
+  window.__ST=await _savedState();lPw.value='';_lastActivity=Date.now();
+  const script=document.createElement('script');script.textContent=code;document.body.appendChild(script);
+  document.body.classList.remove('locked');_unlockNote();
+}
+async function lockSubmit(){
+  if(_busy)return;const pw=lPw.value;lErr.textContent='';
+  if(!pw){lErr.textContent='비밀번호를 입력해 주세요';return}
+  if(!window.crypto?.subtle){lErr.textContent='이 브라우저에선 열 수 없어요 (크롬·엣지 권장)';return}
+  _busy=true;lBtn.textContent='여는 중...';
+  try{
+    const base=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);
+    const code=await _dec(await _deriveFrom(base,_ub64(ENC.salt),ENC.it),ENC.iv,ENC.ct);
+    _syncBase=base;_SK=await _deriveFrom(base,_te.encode('bakkaDash-store-v1'),ENC.it);
+    // 기존 저장값을 먼저 확인해 잘못된 암호화 상태로 덮어쓰지 않아요.
+    await _savedState();
+    if(document.getElementById('lRemember').checked){try{await _keepFor24Hours()}catch(e){await _forgetRemembered();lErr.textContent='24시간 유지를 저장하지 못했어요. 이 탭에서만 열었어요.'}}
+    else await _forgetRemembered();
+    await _showDashboard(code);
+  }catch(e){_SK=null;_syncBase=null;await _forgetRemembered();lErr.textContent=e.message.includes('기존 입력값')?e.message:'비밀번호가 다르거나 저장된 잠금 해제 정보를 열지 못했어요.';lPw.value='';lPw.focus()}
+  finally{_busy=false;lBtn.textContent='열기'}
+}
+async function _tryRemembered(){
+  _busy=true;lBtn.disabled=true;lBtn.textContent='잠금 해제 확인 중...';
+  try{
+    const record=await _rememberStore('read');
+    if(!_isRememberValid(record)){if(record)await _forgetRemembered();return}
+    const code=await _dec(await _deriveFrom(record.base,_ub64(ENC.salt),ENC.it),ENC.iv,ENC.ct);
+    _syncBase=record.base;_SK=record.key;_rememberUntil=record.expiresAt;
+    await _showDashboard(code);
+  }catch(e){_SK=null;_syncBase=null;await _forgetRemembered();lErr.textContent='유지 기간이 끝났거나 비밀번호가 변경됐어요. 다시 열어 주세요.'}
+  finally{_busy=false;lBtn.disabled=false;lBtn.textContent='열기'}
+}
+_tryRemembered();
+
 </script>
 </body>
 </html>
