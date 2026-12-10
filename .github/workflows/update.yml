@@ -26,6 +26,7 @@ jobs:
         run: node build.mjs
         env:
           DASH_PW: ${{ secrets.DASH_PW }}
+          FORCE_RANK: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
       - name: 기록 저장
         run: |
           git config user.name "github-actions[bot]"
