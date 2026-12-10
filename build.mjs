@@ -91,7 +91,7 @@ async function ranks(q) {
   return [...new Set([...t.matchAll(/https?:\/\/(?:m\.)?blog\.naver\.com\/([A-Za-z0-9_-]+)\/(\d{9,})/g)].map(m => m[1] + '/' + m[2]))];
 }
 const missing = targets.filter(p => hist.kw[p.no] && (!hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY));
-if (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1' || missing.length) {
+if (process.env.REFRESH_MODE !== 'quick' && (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1' || missing.length)) {
   const list = (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1') ? targets : missing;
   let ok = 0, fail = 0;
   for (const p of list) {
@@ -125,7 +125,7 @@ if (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1' || missing.length)
 // 7) 데이터 묶기
 const inWin = p => dDiff(TODAY, p.date) <= WINDOW;
 const DATA = {
-  checkedAt: TODAY, updatedAt: NOW, rankedAt: hist.rankedAt || null,
+  checkedAt: TODAY, updatedAt: NOW, buildId: process.env.GITHUB_RUN_ID || null, rankedAt: hist.rankedAt || null,
   blog: { id: B, name: info.blogName, nick: info.nickName, subscribers: info.subscriberCount, totalVisitors: info.totalVisitorCount, profile: info.profileImagePath },
   visitors: Object.entries(hist.visitors).sort().map(([date, cnt]) => ({ date, cnt })),
   today, subsHist: hist.subs, seoDaily: hist.seoDaily, warnings: WARN,
@@ -153,3 +153,4 @@ await fs.writeFile('dist/index.html', shell.replace('__ENC__', () => JSON.string
 await fs.writeFile('history.json', JSON.stringify(hist, null, 1));
 if (WARN.length) { await fs.writeFile('warn.txt', WARN.join('\n')); console.log('⚠ 경고:', WARN.join(' / ')); }
 console.log(`완료: 글 ${posts.length}개, 방문자 기록 ${DATA.visitors.length}일, 오늘 ${today ? today.cnt : '-'}명, 구독자 ${info.subscriberCount}`);
+
