@@ -369,6 +369,19 @@ let _SK=null;
 async function _derive(pw,salt){const k=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ENC.it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function _dec(key,iv,ct){return _td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:_ub64(iv)},key,_ub64(ct)))}
 window.__persist=async obj=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},_SK,_te.encode(JSON.stringify(obj)));localStorage.setItem(LK,JSON.stringify({iv:_b64(iv),ct:_b64(ct)}));localStorage.setItem(THK,obj.theme||'light')};
+
+// 비밀번호 원문 대신 메모리의 비추출 PBKDF2 키로 새 배포 데이터만 복호화해요.
+let _syncBase=null;
+window.__readLatestData=async enc=>{
+  if(!_syncBase)throw Error('대시보드를 다시 열어 주세요.');
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:_ub64(enc.salt),iterations:enc.it,hash:'SHA-256'},_syncBase,{name:'AES-GCM',length:256},false,['decrypt']);
+  const code=await _dec(key,enc.iv,enc.ct);
+  const start='const DATA = ',end=';\nconst GROUP_OF';
+  const at=code.indexOf(end);
+  if(!code.startsWith(start)||at<0)throw Error('새 데이터 형식이 달라요.');
+  return JSON.parse(code.slice(start.length,at));
+};
+
 let _busy=false;
 async function lockSubmit(){if(_busy)return;const pw=lPw.value;lErr.textContent='';
   if(!pw){lErr.textContent='비밀번호를 입력해 주세요';return}
@@ -377,6 +390,7 @@ async function lockSubmit(){if(_busy)return;const pw=lPw.value;lErr.textContent=
   let code;
   try{code=await _dec(await _derive(pw,_ub64(ENC.salt)),ENC.iv,ENC.ct)}
   catch(e){_busy=false;lBtn.textContent='열기';lErr.textContent='비밀번호가 달라요';lPw.value='';lPw.focus();return}
+  _syncBase=await crypto.subtle.importKey('raw',_te.encode(pw),'PBKDF2',false,['deriveKey']);
   _SK=await _derive(pw,_te.encode('bakkaDash-store-v1'));
   let st=null;const L=localStorage.getItem(LK);
   if(L){try{const o=JSON.parse(L);st=JSON.parse(await _dec(_SK,o.iv,o.ct))}catch(e){st=null}}
@@ -389,3 +403,4 @@ async function lockSubmit(){if(_busy)return;const pw=lPw.value;lErr.textContent=
 </script>
 </body>
 </html>
+
