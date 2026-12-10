@@ -5,12 +5,15 @@ const B = 'peppermintwithcandy';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const H = { headers: { Referer: 'https://m.blog.naver.com/' + B, 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9' } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const kst = ms => new Date(ms + 9 * 36e5).toISOString().slice(0, 10);
-const dAdd = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const kstD = ms => new Date(ms + 9 * 36e5);
+const kst = ms => kstD(ms).toISOString().slice(0, 10);
+const dDiff = (a, b) => Math.round((new Date(a + 'T00:00:00Z') - new Date(b + 'T00:00:00Z')) / 864e5);
 const TODAY = kst(Date.now());
-const NOW = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ');
+const NOW = kstD(Date.now()).toISOString().slice(0, 16).replace('T', ' ');
 const PW = process.env.DASH_PW;
 if (!PW) throw new Error('DASH_PW secret이 없어요');
+const WINDOW = 180;      // 순위 확인 대상: 최근 180일 글
+const RH_KEEP = 90;      // 글별 순위 기록 보관 개수
 
 async function get(url, as = 'json', opt = H) {
   for (let i = 0; i < 3; i++) {
@@ -22,7 +25,7 @@ async function get(url, as = 'json', opt = H) {
 }
 
 const hist = JSON.parse(await fs.readFile('history.json', 'utf8').catch(() => '{}'));
-hist.visitors ??= {}; hist.ranks ??= {}; hist.kw ??= {}; hist.subs ??= {};
+for (const k of ['visitors', 'ranks', 'kw', 'kwSrc', 'subs', 'tags', 'tagAt', 'rh', 'seoDaily']) hist[k] ??= {};
 
 // 1) 블로그 정보
 const info = (await get(`https://m.blog.naver.com/api/blogs/${B}`)).result;
@@ -38,7 +41,7 @@ for (let p = 1; p <= 30; p++) {
   await sleep(300);
 }
 if (!items.length) throw new Error('글 목록이 비어 있어요');
-const posts = items.map(i => ({ no: String(i.logNo), title: i.titleWithInspectMessage, date: kst(i.addDate), cat: i.categoryName, s: i.sympathyCnt, c: i.commentCnt, thumb: i.thumbnailCount || 0, place: i.placeName || '', url: `https://blog.naver.com/${B}/${i.logNo}` }));
+const posts = items.map(i => { const d = kstD(i.addDate); return { no: String(i.logNo), title: i.titleWithInspectMessage, date: d.toISOString().slice(0, 10), h: d.getUTCHours(), cat: i.categoryName, s: i.sympathyCnt, c: i.commentCnt, thumb: i.thumbnailCount || 0, place: i.placeName || '', url: `https://blog.naver.com/${B}/${i.logNo}` }; });
 
 // 3) 방문자 (최근 5일 → 기록에 누적)
 let today = null;
@@ -50,43 +53,87 @@ try {
   }
 } catch (e) { console.log('방문자 수집 실패', e.message); }
 
-// 4) 검색 노출 순위 (하루 한 번, 최근 180일 글)
+// 4) 태그 (최근 3일 글은 매일 새로, 나머지는 저장된 값 사용)
+const targets = posts.filter(p => dDiff(TODAY, p.date) <= WINDOW);
+let tagFetched = 0;
+for (const p of targets) {
+  const fresh = dDiff(TODAY, p.date) <= 3;
+  if (hist.tags[p.no] && !(fresh && hist.tagAt[p.no] !== TODAY)) continue;
+  try {
+    const t = await get(`https://blog.naver.com/PostView.naver?blogId=${B}&logNo=${p.no}&redirect=Dlog&widgetTypeCall=true&directAccess=false`, 'text');
+    // 본문에 넣은 해시태그(#태그) = 글 태그. 첫 번째 태그를 대표 키워드로 씀
+    hist.tags[p.no] = [...new Set([...t.matchAll(/class="__se-hash-tag"[^>]*>\s*#([^<]+)</g)].map(m => m[1].trim()).filter(Boolean))].slice(0, 10);
+    hist.tagAt[p.no] = TODAY; tagFetched++;
+  } catch (e) { console.log('태그 실패', p.no); }
+  await sleep(300);
+}
+console.log('태그 새로 확인', tagFetched);
+
+// 5) 키워드 정하기: 직접 지정 > 첫 번째 태그 > 자동 추정
 const STOP = new Set(['추천', '후기', '솔직후기', '리뷰', '방문', '직접', '내돈내산', '정리', '소개', '방법', '먹어봤어요', '다녀왔어요', '추천해요', '알려드릴게요']);
 const autoKw = p => p.place || p.title.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).slice(0, 3).join(' ');
+for (const p of targets) {
+  let kw, src;
+  if (hist.kwSrc[p.no] === 'manual' && hist.kw[p.no]) { kw = hist.kw[p.no]; src = 'manual'; }
+  else if (hist.tags[p.no]?.length) { kw = hist.tags[p.no][0]; src = 'tag'; }
+  else { kw = autoKw(p); src = 'auto'; }
+  if (hist.kw[p.no] && hist.kw[p.no] !== kw) { delete hist.rh[p.no]; delete hist.ranks[p.no]; }
+  hist.kw[p.no] = kw; hist.kwSrc[p.no] = src;
+}
+
+// 6) 검색 노출 순위 (하루 한 번 / 수동 실행 시 다시)
 async function ranks(q) {
   const t = await get('https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query=' + encodeURIComponent(q), 'text', { headers: { 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9' } });
   return [...new Set([...t.matchAll(/https?:\/\/(?:m\.)?blog\.naver\.com\/([A-Za-z0-9_-]+)\/(\d{9,})/g)].map(m => m[1] + '/' + m[2]))];
 }
-const rankTargets = posts.filter(p => p.date >= dAdd(TODAY, -180));
-if (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1') {
-  let ok = 0, blocked = 0;
-  for (const p of rankTargets) {
-    const kw = hist.kw[p.no] || (hist.kw[p.no] = autoKw(p));
+const missing = targets.filter(p => hist.kw[p.no] && (!hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY));
+if (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1' || missing.length) {
+  const list = (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1') ? targets : missing;
+  let ok = 0, fail = 0;
+  for (const p of list) {
+    const kw = hist.kw[p.no];
     if (!kw) continue;
     try {
       const a = await ranks(kw); await sleep(700);
       const b = await ranks(p.title); await sleep(700);
-      if (!a.length && !b.length) { blocked++; continue; }
+      if (!a.length && !b.length) { fail++; continue; }
       const me = B + '/' + p.no;
       const i1 = a.indexOf(me), io = a.findIndex(x => x.startsWith(B + '/') && x !== me), i2 = b.indexOf(me);
-      hist.ranks[p.no] = { kw, kwRank: i1 >= 0 ? i1 + 1 : null, titleRank: i2 >= 0 ? i2 + 1 : null, otherRank: io >= 0 ? io + 1 : null, at: TODAY };
+      const r = { kw, kwRank: i1 >= 0 ? i1 + 1 : null, titleRank: i2 >= 0 ? i2 + 1 : null, otherRank: io >= 0 ? io + 1 : null, at: TODAY };
+      hist.ranks[p.no] = r;
+      const rh = (hist.rh[p.no] ||= []);
+      if (rh.length && rh.at(-1)[0] === TODAY) rh.pop();
+      rh.push([TODAY, r.kwRank, r.titleRank]);
+      if (rh.length > RH_KEEP) rh.splice(0, rh.length - RH_KEEP);
       ok++;
-    } catch (e) { blocked++; }
+    } catch (e) { fail++; }
   }
-  console.log(`순위 확인: 성공 ${ok}, 실패 ${blocked}`);
-  if (ok) hist.rankedAt = TODAY;
+  console.log(`순위 확인: ${list.length}개 중 성공 ${ok}, 실패 ${fail}`);
+  if (ok) {
+    hist.rankedAt = TODAY;
+    const rs = targets.map(p => hist.ranks[p.no]).filter(r => r && r.at === TODAY);
+    hist.seoDaily[TODAY] = { n: rs.length, top10: rs.filter(r => r.kwRank && r.kwRank <= 10).length, top30: rs.filter(r => r.kwRank).length, title1: rs.filter(r => r.titleRank === 1).length };
+  }
 }
 
-// 5) 데이터 묶기
+// 7) 데이터 묶기
+const inWin = p => dDiff(TODAY, p.date) <= WINDOW;
 const DATA = {
   checkedAt: TODAY, updatedAt: NOW, rankedAt: hist.rankedAt || null,
   blog: { id: B, name: info.blogName, nick: info.nickName, subscribers: info.subscriberCount, totalVisitors: info.totalVisitorCount, profile: info.profileImagePath },
   visitors: Object.entries(hist.visitors).sort().map(([date, cnt]) => ({ date, cnt })),
-  today, subsHist: hist.subs,
-  posts: posts.map(p => { const r = hist.ranks[p.no]; const o = { no: p.no, title: p.title, date: p.date, cat: p.cat, s: p.s, c: p.c, thumb: p.thumb, url: p.url }; if (r && p.date >= dAdd(TODAY, -180)) Object.assign(o, { kw: r.kw, kwRank: r.kwRank, titleRank: r.titleRank, otherRank: r.otherRank }); return o; }),
+  today, subsHist: hist.subs, seoDaily: hist.seoDaily,
+  posts: posts.map(p => {
+    const o = { no: p.no, title: p.title, date: p.date, h: p.h, cat: p.cat, s: p.s, c: p.c, thumb: p.thumb, url: p.url };
+    if (hist.tags[p.no]?.length) o.tags = hist.tags[p.no].slice(0, 6);
+    const r = hist.ranks[p.no];
+    if (r && inWin(p)) Object.assign(o, { kw: r.kw, kwRank: r.kwRank, titleRank: r.titleRank, otherRank: r.otherRank, kwSrc: hist.kwSrc[p.no] || 'auto', rankAt: r.at, rh: (hist.rh[p.no] || []).slice(-30) });
+    else if (inWin(p) && hist.kw[p.no]) Object.assign(o, { kw: hist.kw[p.no], kwSrc: hist.kwSrc[p.no] || 'auto', pending: true });
+    return o;
+  }),
 };
 
-// 6) 암호화해서 index.html 만들기
+// 8) 암호화해서 index.html 만들기
 const app = (await fs.readFile('app.js', 'utf8')).replace('__DATA__', () => JSON.stringify(DATA));
 const te = new TextEncoder();
 const b64 = u => Buffer.from(u).toString('base64');

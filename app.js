@@ -23,8 +23,11 @@ DATA.visitors.forEach(v=>{if(!v.partial)ST.autoV[v.date]=v.cnt});
 const save=()=>window.__persist(ST);save();
 
 // ---- 글 ----
-const POSTS=DATA.posts.map(p=>({...p,g:GROUP_OF[p.cat]||'기타',m:p.date.slice(0,7)}));
-const SEO=POSTS.filter(p=>p.kw);
+const DOG_RE=/애견|강아지|반려견|반려동물|펫|댕댕|멍멍이|사탕이/;
+const POSTS=DATA.posts.map(p=>{const dog=DOG_RE.test(p.title+' '+(p.tags||[]).join(' ')+' '+p.cat);return {...p,g:GROUP_OF[p.cat]||'기타',m:p.date.slice(0,7),dog,dk:dog?(p.cat.includes('사탕이')?'케어':'동반'):null}});
+const dogMark=p=>p.dog?` <span class="badge g-여행 dog" title="애견${p.dk}">🐶 ${p.dk}</span>`:'';
+const SEO=POSTS.filter(p=>p.kw&&!p.pending);
+const PEND=POSTS.filter(p=>p.pending);
 const rankCls=r=>r==null?'b-out':r<=5?'b-top':r<=10?'b-mid':'b-low';
 const rankTxt=r=>r==null?'30위 밖':r+'위';
 const gBadge=g=>`<span class="badge g-${g}">${g}</span>`;
@@ -71,6 +74,8 @@ function rOverview(){
   chips.push([share>=ST.set.share?'g':'y',`최근 90일 리빙+여행 비중 ${share}% (목표 ${ST.set.share}%)`]);
   const tOk=SEO.filter(p=>p.titleRank===1).length;chips.push([tOk>=SEO.length-3?'g':'y',`제목 검색 1위 ${tOk}/${SEO.length}개`]);
   if(last&&prev.length>=3&&last.visit<avg(prev)*0.8)chips.push(['y',`최근 방문자가 평균보다 ${100-pct(last.visit,avg(prev))}% 낮아요`]);
+  const miss=missList();if(miss.length)chips.push(['r',`🚨 누락 의심 새 글 ${miss.length}개 (검색 노출 탭 확인)`]);
+  const downs=SEO.filter(p=>trend(p).d<=-5);if(downs.length)chips.push(['y',`📉 순위가 5계단 이상 떨어진 글 ${downs.length}개`]);
   if(!ST.events.length)chips.push(['b','방문자 변화 이유(AI 규제 등)는 통계 입력 → 이벤트 메모로 기록해 두세요']);
   ovChips.innerHTML=chips.map(([c,t])=>`<span class="chip ${c}">${t}</span>`).join('');
   // 목표
@@ -84,7 +89,26 @@ function rOverview(){
   mk('cMonthly',{type:'bar',data:{labels:months.map(m=>m.slice(2).replace('-','.')),datasets:GROUPS.map(g=>({label:g,data:months.map(m=>POSTS.filter(p=>p.m===m&&p.g===g).length),backgroundColor:GCOL[g],borderRadius:4}))},options:{maintainAspectRatio:false,scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{precision:0}}},plugins:{legend:{position:'bottom'}}}});
   const v30=visitSeries().slice(-30);
   mk('cVisitMini',{type:'line',data:{labels:v30.map(x=>x.date),datasets:[{label:'방문자',data:v30.map(x=>x.visit),borderColor:cv('--ch-line'),backgroundColor:cv('--ch-fill'),fill:true,tension:.3,spanGaps:true,pointRadius:3}]},options:{maintainAspectRatio:false,scales:{x:{ticks:dateTick,grid:{display:false}},y:{beginAtZero:true}},plugins:{legend:{display:false}}},plugins:[evPlugin]});
-  tRecent.innerHTML='<tr><th>날짜</th><th>주제</th><th>카테고리</th><th>제목</th><th class="num">공감</th><th class="num">댓글</th><th>키워드 순위</th></tr>'+POSTS.slice(0,8).map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td class="note">${esc(p.cat)}</td><td><a class="ttl" href="${p.url}" target="_blank">${esc(p.title)}</a></td><td class="num">${p.s}</td><td class="num">${p.c}</td><td>${p.kw?`<span class="badge ${rankCls(p.kwRank)}">${rankTxt(p.kwRank)}</span>`:'-'}</td></tr>`).join('');
+  rDog();
+  tRecent.innerHTML='<tr><th>날짜</th><th>주제</th><th>카테고리</th><th>제목</th><th class="num">공감</th><th class="num">댓글</th><th>키워드 순위</th></tr>'+POSTS.slice(0,8).map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td class="note">${esc(p.cat)}</td><td><a class="ttl" href="${p.url}" target="_blank">${esc(p.title)}</a>${dogMark(p)}</td><td class="num">${p.s}</td><td class="num">${p.c}</td><td>${p.kw&&!p.pending?`<span class="badge ${rankCls(p.kwRank)}">${rankTxt(p.kwRank)}</span>`:'-'}</td></tr>`).join('');
+}
+
+
+// ===== 공통: 순위 추이·누락·애견동반 =====
+const R31=r=>r==null?31:r;
+function trend(p){const h=p.rh||[];if(h.length<2)return {d:0,txt:'<span class="tr-same">-</span>'};const a=R31(h.at(-2)[1]),b=R31(h.at(-1)[1]);const d=a-b;return {d,txt:d>0?`<span class="tr-up">▲${d}</span>`:d<0?`<span class="tr-down">▼${-d}</span>`:'<span class="tr-same">—</span>'}}
+function spark(p){const h=(p.rh||[]).slice(-14);if(h.length<2)return '<span class="note">기록 쌓는 중</span>';const w=70,hh=20,xs=i=>2+i*(w-4)/(h.length-1),ys=r=>2+(R31(r)-1)*(hh-4)/30;const d=h.map((x,i)=>(i?'L':'M')+xs(i).toFixed(1)+' '+ys(x[1]).toFixed(1)).join(' ');return `<svg class="spark" width="${w}" height="${hh}"><path d="${d}" fill="none" stroke="${cv('--ch-line')}" stroke-width="1.6"/><circle cx="${xs(h.length-1)}" cy="${ys(h.at(-1)[1])}" r="2.2" fill="${cv('--ch-line')}"/></svg>`}
+function missList(){return SEO.filter(p=>dDiff(DAT,p.date)>=1&&dDiff(DAT,p.date)<=14&&p.titleRank!==1)}
+const srcBadge=s=>s==='manual'?'<span class="src manual">지정</span>':s==='tag'?'<span class="src tag">태그</span>':'<span class="src">자동</span>';
+function rDog(){
+  const grp=[['동반',POSTS.filter(p=>p.dk==='동반')],['케어',POSTS.filter(p=>p.dk==='케어')],['그 외',POSTS.filter(p=>!p.dog)]];
+  const st=L=>{const s=L.filter(p=>p.kw&&!p.pending);return {n:L.length,n90:L.filter(p=>dDiff(TODAY,p.date)<90).length,s:L.length?avg(L.map(p=>p.s)):null,c:L.length?avg(L.map(p=>p.c)):null,t10:s.length?pct(s.filter(p=>p.kwRank&&p.kwRank<=10).length,s.length):null,ns:s.length}};
+  const S=grp.map(([l,L])=>[l,st(L)]);const o=S[2][1],d=S[0][1];
+  const cmp=(a,b)=>a==null||b==null||!b?'':a>=b?` <span class="up">(${Math.round((a/b-1)*100)}%↑)</span>`:` <span class="down">(${Math.round((1-a/b)*100)}%↓)</span>`;
+  const top=POSTS.filter(p=>p.dog).sort((a,b)=>b.s-a.s).slice(0,5);
+  dogBox.innerHTML=`<div class="grid g2"><div><table><tr><th>구분</th><th class="num">글 수</th><th class="num">최근 90일</th><th class="num">평균 공감</th><th class="num">평균 댓글</th><th class="num">키워드 10위 안</th></tr>${S.map(([l,x])=>`<tr><td><b>${l==='그 외'?l:'🐶 '+l}</b></td><td class="num">${x.n}</td><td class="num">${x.n90}</td><td class="num">${x.s==null?'-':x.s.toFixed(1)}${l==='동반'?cmp(x.s,o.s):''}</td><td class="num">${x.c==null?'-':x.c.toFixed(1)}</td><td class="num">${x.t10==null?'-':x.t10+'%'} <span class="note">(${x.ns}개 중)</span></td></tr>`).join('')}</table>
+  <p class="note" style="margin-top:10px">애견동반은 리빙·여행과 겹치면서 경쟁이 덜한 틈새예요. 동반 글이 '그 외'보다 공감·노출이 좋으면 비중을 늘려볼 만해요.</p></div>
+  <div><p class="note" style="margin:0 0 6px"><b>공감 많은 애견 글 TOP 5</b></p>${top.map(p=>`<div class="evl"><span class="note">${p.date}</span><a class="ttl" style="flex:1;max-width:none" href="${p.url}" target="_blank">${esc(p.title)}</a><b>♥ ${p.s}</b></div>`).join('')||'<div class="empty">아직 없어요</div>'}</div></div>`;
 }
 
 // ===== 방문자 =====
@@ -106,6 +130,14 @@ function rVisit(){
   const k=ST.kw.at(-1);
   if(k){kwDesc.textContent=`${k.label||k.saved} 기준 상위 10개`;const mx=Math.max(...k.items.map(i=>i.n),1);kwList.innerHTML=k.items.slice(0,10).map(i=>`<div class="prow"><div class="pl" style="width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(i.kw)}">${esc(i.kw)}</div><div class="bar" style="min-width:60px"><i style="width:${pct(i.n,mx)}%"></i></div><div class="pv" style="width:50px">${fmt(i.n)}</div></div>`).join('')}
   else kwList.innerHTML='<div class="empty">아직 입력한 키워드가 없어요</div>';
+  // 구독자
+  const sm={...(DATA.subsHist||{})};Object.entries(ST.daily).forEach(([d,o])=>{if(o.subs)sm[d]=o.subs});const sd=Object.keys(sm).sort();
+  const sv=d=>{const k=sd.filter(x=>x<=d).at(-1);return k?sm[k]:null};const cur=sd.length?sm[sd.at(-1)]:DATA.blog.subscribers;
+  const dl=n=>{const b=sv(dAdd(sd.at(-1)||TODAY,-n));return b==null||!sd.length||sd[0]>dAdd(sd.at(-1),-n)?null:cur-b};
+  const sg=v=>v==null?'-':(v>=0?'+':'')+v+'명';
+  subKpis.innerHTML=[kpi('현재 구독자',fmt(cur)+'명',sd.length?sd.at(-1)+' 기준':''),kpi('7일 변화',sg(dl(7)),dl(7)==null?'기록이 7일 쌓이면 보여요':''),kpi('30일 변화',sg(dl(30)),dl(30)==null?'기록이 30일 쌓이면 보여요':''),kpi('기록',sd.length+'일',sd.length?sd[0]+'부터':'')].join('');
+  if(sd.length){const days=[];for(let d=sd[0];d<=sd.at(-1);d=dAdd(d,1))days.push(d);
+    mk('cSubs',{data:{labels:days,datasets:[{type:'line',label:'구독자',data:days.map(d=>sm[d]??null),borderColor:cv('--ch-line'),backgroundColor:cv('--ch-fill'),spanGaps:true,tension:.3,pointRadius:3,yAxisID:'y'},{type:'bar',label:'발행 글',data:days.map(d=>POSTS.filter(p=>p.date===d).length),backgroundColor:cv('--c-리빙'),borderRadius:4,yAxisID:'y1'}]},options:{maintainAspectRatio:false,scales:{x:{ticks:dateTick,grid:{display:false}},y:{position:'left'},y1:{position:'right',beginAtZero:true,suggestedMax:3,ticks:{precision:0},grid:{display:false}}},plugins:{legend:{position:'bottom'}}},plugins:[evPlugin]})}
   const evOf=d=>ST.events.filter(e=>e.date===d).map(e=>esc(e.memo)).join(', ');
   tDaily.innerHTML='<tr><th>날짜</th><th>요일</th><th class="num">방문자</th><th class="num">조회수</th><th class="num">평균 사용(초)</th><th class="num">재방문율</th><th class="num">구독자</th><th>이벤트 메모</th></tr>'+[...all].reverse().map(x=>{const o=ST.daily[x.date]||{};return `<tr><td>${x.date}</td><td>${W[dow(x.date)]}</td><td class="num">${fmt(x.visit)}</td><td class="num">${fmt(o.views)}</td><td class="num">${fmt(o.time)}</td><td class="num">${o.revisit!=null?o.revisit+'%':'-'}</td><td class="num">${fmt(o.subs)}</td><td class="note">${evOf(x.date)}</td></tr>`}).join('');
 }
@@ -114,13 +146,19 @@ function rVisit(){
 let seoF='all';
 function rSeo(){
   const t10=SEO.filter(p=>p.kwRank&&p.kwRank<=10),t30=SEO.filter(p=>p.kwRank),tOk=SEO.filter(p=>p.titleRank===1);
-  seoDesc.innerHTML=`${DATA.rankedAt||DAT} 기준, 네이버 블로그 탭에서 확인한 최근 180일 글 ${SEO.length}개의 노출 순위예요. 하루 한 번 자동으로 다시 확인해요.`;
-  seoKpis.innerHTML=[kpi('키워드 10위 안',t10.length+'개',pct(t10.length,SEO.length)+'%'),kpi('키워드 30위 안',t30.length+'개',pct(t30.length,SEO.length)+'%'),kpi('제목 검색 1위',tOk.length+'개',(SEO.length-tOk.length)+'개는 1위가 아님'),kpi('리빙+여행 10위 안',SEO.filter(p=>LT(p)&&p.kwRank&&p.kwRank<=10).length+'개',`리빙+여행 글 ${SEO.filter(LT).length}개 중`)].join('');
-  const F=[['all','전체'],['top','10위 안'],['mid','11~30위'],['out','30위 밖'],['notitle','제목 1위 아님'],['여행','여행'],['리빙','리빙'],['맛집','맛집'],['기타','기타']];
+  const ups=SEO.filter(p=>trend(p).d>0),dns=SEO.filter(p=>trend(p).d<0);
+  seoDesc.innerHTML=`${DATA.rankedAt||DAT} 기준, 네이버 블로그 탭에서 확인한 최근 180일 글 ${SEO.length}개의 노출 순위예요. 매일 아침 자동으로 다시 확인하고 기록을 쌓아요.`;
+  seoKpis.innerHTML=[kpi('키워드 10위 안',t10.length+'개',pct(t10.length,SEO.length)+'%'),kpi('키워드 30위 안',t30.length+'개',pct(t30.length,SEO.length)+'%'),kpi('제목 검색 1위',tOk.length+'개',(SEO.length-tOk.length)+'개는 1위가 아님'),kpi('직전 확인 대비',`<span class="up">▲${ups.length}</span> <span class="down">▼${dns.length}</span>`,'순위가 오른 글 / 떨어진 글')].join('');
+  const miss=missList();
+  missBox.innerHTML=(miss.length?miss.map(p=>`<div class="evl"><span class="badge b-out">누락 의심</span><span class="note">${p.date}</span><a class="ttl" style="flex:1;max-width:none" href="${p.url}" target="_blank">${esc(p.title)}</a><span class="note">제목 ${rankTxt(p.titleRank)}</span></div>`).join(''):'<div class="empty" style="padding:16px">최근 14일 글은 모두 제목 검색 1위예요 👍</div>')+(PEND.length?PEND.map(p=>`<div class="evl"><span class="badge b-mid">확인 대기</span><span class="note">${p.date}</span><span class="ttl" style="flex:1;max-width:none">${esc(p.title)}</span></div>`).join(''):'')+'<p class="note" style="margin-top:8px">누락은 발행 직후엔 정상일 수 있어요. 2~3일 지나도 계속 안 잡히면 제목·본문 수정을 검토해요.</p>';
+  const sdd=Object.keys(DATA.seoDaily||{}).sort();
+  if(sdd.length){const days=[];for(let d=sdd[0];d<=sdd.at(-1);d=dAdd(d,1))days.push(d);const g=(d,k)=>DATA.seoDaily[d]?.[k]??null;
+    mk('cSeo',{type:'line',data:{labels:days,datasets:[{label:'10위 안',data:days.map(d=>g(d,'top10')),borderColor:cv('--ch-line'),spanGaps:true,tension:.3,pointRadius:3},{label:'30위 안',data:days.map(d=>g(d,'top30')),borderColor:cv('--ch-line2'),spanGaps:true,tension:.3,pointRadius:3},{label:'제목 1위',data:days.map(d=>g(d,'title1')),borderColor:cv('--c-맛집'),spanGaps:true,tension:.3,pointRadius:3}]},options:{maintainAspectRatio:false,scales:{x:{ticks:dateTick,grid:{display:false}},y:{beginAtZero:true}},plugins:{legend:{position:'bottom'}}},plugins:[evPlugin]})}
+  const F=[['all','전체'],['top','10위 안'],['mid','11~30위'],['out','30위 밖'],['up','▲ 상승'],['down','▼ 하락'],['notitle','제목 1위 아님'],['dog','🐶 애견동반'],['여행','여행'],['리빙','리빙'],['맛집','맛집'],['기타','기타']];
   seoFilter.innerHTML=F.map(([k,l])=>`<button class="btn sm ${seoF===k?'on':''}" onclick="seoF='${k}';rSeo()">${l}</button>`).join(' ');
-  const L=SEO.filter(p=>seoF==='all'||(seoF==='top'&&p.kwRank&&p.kwRank<=10)||(seoF==='mid'&&p.kwRank>10)||(seoF==='out'&&!p.kwRank)||(seoF==='notitle'&&p.titleRank!==1)||p.g===seoF);
+  const L=SEO.filter(p=>seoF==='all'||(seoF==='top'&&p.kwRank&&p.kwRank<=10)||(seoF==='mid'&&p.kwRank>10)||(seoF==='out'&&!p.kwRank)||(seoF==='up'&&trend(p).d>0)||(seoF==='down'&&trend(p).d<0)||(seoF==='notitle'&&p.titleRank!==1)||(seoF==='dog'&&p.dog)||p.g===seoF);
   const q=s=>'https://search.naver.com/search.naver?ssc=tab.blog.all&query='+encodeURIComponent(s);
-  tSeo.innerHTML='<tr><th>발행일</th><th>주제</th><th>제목</th><th>키워드</th><th>키워드 순위</th><th>제목 순위</th><th>다른 글</th><th></th></tr>'+(L.map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td><a class="ttl" style="max-width:380px" href="${p.url}" target="_blank">${esc(p.title)}</a></td><td>${esc(p.kw)}</td><td><span class="badge ${rankCls(p.kwRank)}">${rankTxt(p.kwRank)}</span></td><td><span class="badge ${p.titleRank===1?'b-top':rankCls(p.titleRank)}">${rankTxt(p.titleRank)}</span></td><td>${p.otherRank?p.otherRank+'위':'-'}</td><td><a class="btn sm" href="${q(p.kw)}" target="_blank">검색</a></td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">해당하는 글이 없어요</div></td></tr>');
+  tSeo.innerHTML='<tr><th>발행일</th><th>주제</th><th>제목</th><th>키워드</th><th>키워드 순위</th><th>변화</th><th>추이</th><th>제목 순위</th><th>다른 글</th><th></th></tr>'+(L.map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td><a class="ttl" style="max-width:340px" href="${p.url}" target="_blank">${esc(p.title)}</a>${dogMark(p)}</td><td style="white-space:nowrap">${esc(p.kw)}${srcBadge(p.kwSrc)}</td><td><span class="badge ${rankCls(p.kwRank)}">${rankTxt(p.kwRank)}</span></td><td>${trend(p).txt}</td><td>${spark(p)}</td><td><span class="badge ${p.titleRank===1?'b-top':rankCls(p.titleRank)}">${rankTxt(p.titleRank)}</span></td><td>${p.otherRank?p.otherRank+'위':'-'}</td><td><a class="btn sm" href="${q(p.kw)}" target="_blank">검색</a></td></tr>`).join('')||'<tr><td colspan="10"><div class="empty">해당하는 글이 없어요</div></td></tr>');
 }
 
 // ===== 글별 성과 =====
@@ -128,13 +166,36 @@ let pSort='date',pDir=-1;
 pY.innerHTML='<option value="">전체 기간</option>'+[...new Set(POSTS.map(p=>p.date.slice(0,4)))].map(y=>`<option>${y}</option>`).join('');
 function sortBy(k){if(pSort===k)pDir*=-1;else{pSort=k;pDir=-1}rPosts()}
 function rPosts(){
+  rPattern();
   const y=pY.value,g=pG.value,qq=pQ.value.trim().toLowerCase();
-  const L=POSTS.filter(p=>(!y||p.date.startsWith(y))&&(!g||p.g===g)&&(!qq||p.title.toLowerCase().includes(qq))).sort((a,b)=>{const A=a[pSort],B=b[pSort];return (A>B?1:A<B?-1:0)*pDir});
+  const L=POSTS.filter(p=>(!y||p.date.startsWith(y))&&(!g||(g==='dog'?p.dog:p.g===g))&&(!qq||p.title.toLowerCase().includes(qq))).sort((a,b)=>{const A=a[pSort],B=b[pSort];return (A>B?1:A<B?-1:0)*pDir});
   const sum=k=>L.reduce((s,p)=>s+(p[k]||0),0);const best=[...L].sort((a,b)=>b.s-a.s)[0];
   const gAvg=GROUPS.map(gg=>{const x=L.filter(p=>p.g===gg);return [gg,x.length?(avg(x.map(p=>p.s))).toFixed(1):'-']});
   pKpis.innerHTML=[kpi('글 수',L.length+'개',`전체 ${POSTS.length}개`),kpi('평균 공감',L.length?(sum('s')/L.length).toFixed(1):'-','댓글 평균 '+(L.length?(sum('c')/L.length).toFixed(1):'-')),kpi('주제별 평균 공감',gAvg.map(([a,b])=>`<span style="font-size:13px;margin-right:6px">${a} ${b}</span>`).join(''),''),kpi('공감 최다',best?best.s+'개':'-',best?esc(best.title).slice(0,26)+'…':'')].join('');
   const th=(k,l,c='')=>`<th class="s ${c}" onclick="sortBy('${k}')">${l}${pSort===k?(pDir<0?' ▼':' ▲'):''}</th>`;
-  tPosts.innerHTML='<tr>'+th('date','날짜')+th('g','주제')+th('cat','카테고리')+th('title','제목')+th('s','공감','num')+th('c','댓글','num')+th('thumb','사진','num')+'</tr>'+(L.map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td class="note">${esc(p.cat)}</td><td><a class="ttl" href="${p.url}" target="_blank">${esc(p.title)}</a></td><td class="num">${p.s}</td><td class="num">${p.c}</td><td class="num">${p.thumb||'-'}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty">해당하는 글이 없어요</div></td></tr>');
+  tPosts.innerHTML='<tr>'+th('date','날짜')+th('g','주제')+th('cat','카테고리')+th('title','제목')+th('s','공감','num')+th('c','댓글','num')+th('thumb','사진','num')+'</tr>'+(L.map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td class="note">${esc(p.cat)}</td><td><a class="ttl" href="${p.url}" target="_blank">${esc(p.title)}</a>${dogMark(p)}</td><td class="num">${p.s}</td><td class="num">${p.c}</td><td class="num">${p.thumb||'-'}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty">해당하는 글이 없어요</div></td></tr>');
+}
+
+// ===== 잘 되는 글 패턴 =====
+let patR=365;
+function rPattern(){
+  patRange.innerHTML=[[365,'최근 1년'],[180,'최근 6개월'],[0,'전체']].map(([n,l])=>`<button class="btn sm ${patR===n?'on':''}" onclick="patR=${n};rPattern()">${l}</button>`).join(' ');
+  const P=POSTS.filter(p=>!patR||dDiff(TODAY,p.date)<patR);
+  const tl=p=>p.title.length;
+  const DIMS=[
+    ['제목 길이',[['~25자',p=>tl(p)<=25],['26~35자',p=>tl(p)>25&&tl(p)<=35],['36~45자',p=>tl(p)>35&&tl(p)<=45],['46자~',p=>tl(p)>45]]],
+    ['사진 수',[['~10장',p=>p.thumb<=10],['11~20장',p=>p.thumb>10&&p.thumb<=20],['21~30장',p=>p.thumb>20&&p.thumb<=30],['31장~',p=>p.thumb>30]]],
+    ['발행 요일',W.map((w,i)=>[w+'요일',p=>dow(p.date)===i])],
+    ['발행 시간',[['새벽 0~6시',p=>p.h!=null&&p.h<6],['오전 6~12시',p=>p.h>=6&&p.h<12],['오후 12~18시',p=>p.h>=12&&p.h<18],['저녁 18~24시',p=>p.h>=18]]],
+    ['주제',GROUPS.map(g=>[g,p=>p.g===g])],
+    ['애견동반',[['🐶 동반',p=>p.dk==='동반'],['🐶 케어',p=>p.dk==='케어'],['그 외',p=>!p.dog]]],
+  ];
+  const best=[];
+  patGrid.innerHTML=DIMS.map(([name,bs])=>{
+    const rows=bs.map(([l,f])=>{const L=P.filter(f);const s=L.filter(p=>p.kw&&!p.pending);return {l,n:L.length,s:L.length?avg(L.map(p=>p.s)):null,c:L.length?avg(L.map(p=>p.c)):null,t:s.length?pct(s.filter(p=>p.kwRank&&p.kwRank<=10).length,s.length):null,ns:s.length}});
+    const cand=rows.filter(r=>r.n>=3);const b=cand.length?cand.reduce((a,x)=>x.s>a.s?x:a):null;if(b)best.push([name,b.l]);
+    return `<div><p class="note" style="margin:0 0 4px"><b>${name}</b></p><table><tr><th>조건</th><th class="num">글</th><th class="num">공감</th><th class="num">댓글</th><th class="num">10위 안</th></tr>${rows.map(r=>`<tr class="${r===b?'best':''}"><td>${r.l}</td><td class="num">${r.n}</td><td class="num">${r.s==null?'-':r.s.toFixed(1)}</td><td class="num">${r.c==null?'-':r.c.toFixed(1)}</td><td class="num">${r.t==null?'-':r.t+'%'}</td></tr>`).join('')}</table></div>`}).join('');
+  patSum.innerHTML=P.length?`<span class="chip g">공감이 가장 높았던 조건 → ${best.map(([a,b])=>`${a} <b>${b}</b>`).join(' · ')}</span><span class="chip b">분석한 글 ${P.length}개 · 공감·댓글은 지금 시점 누적값이라 오래된 글이 조금 유리해요</span>`:'';
 }
 
 // ===== 캘린더 =====
@@ -164,6 +225,20 @@ const CHECKS=[
  ['series','관련 내 글 링크로 이어지는 글 묶기','같은 관심사 후속 글이 다음 추천 후보가 되기 쉬워요.'],
  ['reply','발행 후 댓글 답글·이웃 소통','새 블로그 홈은 이웃 관계와 관심사를 반영해 추천해요.'],
 ];
+const SEASON={
+ 1:[['여행','겨울 온천·스파 여행','온천 · 겨울 · 커플/애견동반'],['여행','눈꽃·겨울 풍경 여행지','설경 · 당일치기 · 수도권 근교'],['여행','설 연휴 국내여행 코스','연휴 · 가족 · 1박 2일'],['리빙','새해 정리수납·비우기','정리 · 신혼집 · 수납템'],['리빙','난방비 아끼는 겨울 살림템','난방 · 절약 · 실사용 후기']],
+ 2:[['여행','설 연휴 가볼 만한 곳','연휴 · 실내 · 가족'],['여행','겨울 축제·실내 데이트 코스','축제 · 데이트 · 실내'],['여행','봄 여행 미리 예약 팁','얼리버드 · 숙소 · 항공'],['리빙','이사·신혼 준비 체크리스트','이사 · 혼수 · 가전'],['리빙','결로·곰팡이 관리법','겨울 · 결로 · 청소']],
+ 3:[['여행','벚꽃 명소 (개화 예상일)','벚꽃 · 지역 · 개화 시기'],['여행','봄 나들이 애견동반 카페','봄 · 애견동반 · 카페'],['리빙','봄맞이 대청소 루틴','청소 · 체크리스트 · 세제'],['리빙','미세먼지 대비 살림템','공기청정 · 환기 · 필터'],['리빙','이사 후 집 꾸미기','신혼집 · 인테리어 · 소품']],
+ 4:[['여행','벚꽃·튤립·유채꽃 축제','꽃축제 · 주말 · 주차 팁'],['여행','봄 캠핑·피크닉 장소','피크닉 · 준비물 · 애견동반'],['리빙','계절 옷·이불 정리','옷장 정리 · 압축팩 · 수납'],['리빙','베란다·홈가드닝','식물 · 초보 · 베란다'],['여행','5월 연휴 여행 미리 계획','연휴 · 예약 · 가족']],
+ 5:[['여행','가정의 달 가족 여행지','부모님 · 효도여행 · 1박'],['여행','연휴 호캉스 추천','호캉스 · 할인 · 애견동반 호텔'],['여행','장미·초여름 축제','축제 · 사진 명소 · 주말'],['리빙','어버이날 선물·살림템','선물 · 부모님 · 실사용'],['리빙','여름 가전 미리 사기','에어컨 · 제습기 · 할인 시기']],
+ 6:[['여행','여름휴가 미리 계획','휴가 · 얼리버드 · 국내/해외'],['여행','수국 명소','수국 · 제주 · 6월'],['리빙','에어컨 청소·필터 관리','에어컨 · 셀프 청소 · 전기세'],['리빙','장마 대비 제습·빨래','장마 · 제습 · 빨래 건조'],['여행','실내 데이트 코스','비 오는 날 · 실내 · 원데이클래스']],
+ 7:[['여행','국내 바다·계곡 휴가지','휴가 · 바다 · 애견동반'],['여행','해외여행 준비물 체크리스트','준비물 · 환전 · 유심'],['여행','애견동반 여름 여행지','애견동반 · 숙소 · 수영장'],['리빙','냉방비 아끼는 법','전기세 · 에어컨 · 절약'],['리빙','여름 침구·쿨매트','침구 · 쿨링 · 실사용']],
+ 8:[['여행','늦은 휴가·호캉스','호캉스 · 할인 · 8월 말'],['여행','실내 데이트·전시','전시 · 실내 · 더위 피하기'],['리빙','추석 선물 미리 준비','선물세트 · 가성비 · 예약'],['리빙','여름 벌레·곰팡이 관리','벌레 · 곰팡이 · 청소'],['여행','가을 여행 미리 예약','단풍 · 숙소 · 얼리버드']],
+ 9:[['여행','추석 연휴 여행 코스','연휴 · 근교 · 가족'],['여행','가을 캠핑·억새 명소','억새 · 캠핑 · 9월'],['리빙','환절기 침구 교체','이불 · 세탁 · 계절 교체'],['리빙','명절 음식·정리 팁','명절 · 정리 · 보관'],['여행','가을 등산 초보 코스','등산 · 준비물 · 초보']],
+ 10:[['여행','단풍 명소 (시기별)','단풍 · 절정 시기 · 주차'],['여행','등산 준비물·하산 팁','등산 · 우중산행 · 무릎'],['여행','가을 축제·제주 여행','축제 · 제주 · 드라이브'],['리빙','김장·겨울 준비','김장 · 보관 · 살림'],['리빙','난방 기구 점검·추천','난방 · 전기요 · 안전']],
+ 11:[['여행','은행나무·늦단풍 명소','은행나무 · 실시간 · 11월'],['여행','겨울 온천 여행','온천 · 데이트 · 수도권'],['여행','연말 여행·호캉스 예약','연말 · 호텔 · 얼리버드'],['리빙','블랙프라이데이 가전 쇼핑','가전 · 할인 · 혼수'],['리빙','겨울 이불·난방템','이불 · 난방 · 실사용']],
+ 12:[['여행','크리스마스 데이트·호캉스','크리스마스 · 호텔 · 데이트'],['여행','해돋이 명소','새해 · 일출 · 1박'],['여행','겨울 온천·스파','온천 · 겨울 · 애견동반'],['리빙','연말 대청소·정리','대청소 · 비우기 · 수납'],['리빙','크리스마스 홈데코','홈데코 · 트리 · 소품']],
+};
 let feedF='all';
 const score=it=>CHECKS.filter(([k])=>it.checks?.[k]).length;
 const linked=it=>it.url?POSTS.find(p=>it.url.includes(p.no)):(it.status==='발행'?POSTS.find(p=>p.date===it.date):null);
@@ -193,10 +268,12 @@ function rFeed(){
   grass.innerHTML=g;
   const fi=ST.feed.filter(i=>Math.abs(dDiff(TODAY,i.date))<30);
   feedTopic.innerHTML=fi.length?`<p class="note" style="margin:0 0 6px"><b>최근 30일 계획 주제</b></p>`+GROUPS.map(gg=>{const n=fi.filter(i=>i.g===gg).length;return `<div class="prow"><div class="pl" style="width:50px">${gBadge(gg)}</div><div class="bar" style="min-width:60px"><i style="width:${pct(n,fi.length)}%;background:${GCOL[gg]}"></i></div><div class="pv" style="width:50px">${n}개</div></div>`}).join(''):'<p class="note">글을 계획하면 주제 비중(리빙+여행)이 여기 표시돼요.</p>';
+  const cm=+TODAY.slice(5,7),nm=cm%12+1;
+  season.innerHTML=[[cm,'이번 달'],[nm,'다음 달 (지금 준비하면 좋아요)']].map(([m,l])=>`<div><p class="note" style="margin:0 0 4px"><b>${m}월 · ${l}</b></p>${SEASON[m].map(([g,t,s],i)=>`<div class="idea">${gBadge(g)}<div>${t}<small>${s}</small></div><button class="btn sm" onclick="openFeed(null,null,SEASON[${m}][${i}])">+ 계획</button></div>`).join('')}</div>`).join('');
   tips.innerHTML=CHECKS.map(([k,t,s],n)=>`<div class="tip"><b>${n+1}</b><div>${t}<small>${s}</small></div></div>`).join('');
 }
 let feedEdit=null;
-function openFeed(id,date){feedEdit=id?ST.feed.find(i=>i.id===id):null;const it=feedEdit||{date:date||TODAY,g:'여행',status:'아이디어',feed:'미확인',checks:{}};
+function openFeed(id,date,pre){feedEdit=id?ST.feed.find(i=>i.id===id):null;const it=feedEdit||{date:date||TODAY,g:pre?pre[0]:'여행',status:'아이디어',feed:'미확인',checks:{},sub:pre?pre[1]+' · '+pre[2]:''};
   fmTitle.textContent=feedEdit?'홈피드 글 수정':'홈피드 글 계획';ffDate.value=it.date;ffG.value=it.g;ffSt.value=it.status;ffSub.value=it.sub||'';ffTitle.value=it.title||'';ffLen.textContent=(it.title||'').length+'자';ffUrl.value=it.url||'';ffFeed.value=it.feed||'미확인';ffIn.value=it.inflow??'';ffMemo.value=it.memo||'';ffDel.style.display=feedEdit?'':'none';
   ffChk.innerHTML=CHECKS.map(([k,t,s])=>`<label><input type="checkbox" data-k="${k}" ${it.checks?.[k]?'checked':''} onchange="ffUpd()"><span>${t}<small>${s}</small></span></label>`).join('');ffUpd();fmodal.classList.add('on')}
 function ffUpd(){ffScore.textContent=`${ffChk.querySelectorAll('input:checked').length}/${CHECKS.length}`}

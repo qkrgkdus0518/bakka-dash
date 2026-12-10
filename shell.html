@@ -114,6 +114,14 @@ a.ttl:hover{color:var(--accent2);text-decoration:underline}
 .status{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
 .st-아이디어{background:var(--card2);color:var(--sub)}.st-작성중{background:var(--y-bg);color:var(--y-fg)}.st-예약{background:var(--b-bg);color:var(--b-fg)}.st-발행{background:var(--g-bg);color:var(--g-fg)}
 .evl{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2);font-size:13px}
+.spark{vertical-align:middle}
+.tr-up{color:var(--green);font-weight:700}.tr-down{color:var(--red);font-weight:700}.tr-same{color:var(--mute)}
+.src{font-size:10px;padding:1px 6px;border-radius:6px;margin-left:4px;font-weight:700;background:var(--card2);color:var(--mute)}
+.src.tag{background:var(--b-bg);color:var(--b-fg)}.src.manual{background:var(--g-bg);color:var(--g-fg)}
+.idea{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line2);font-size:13px}
+.idea div{flex:1}.idea small{display:block;color:var(--mute);font-size:11.5px}
+.pt table{font-size:12px}.pt td,.pt th{padding:6px 8px}.pt tr.best td{background:var(--asoft);font-weight:700}
+.dog{font-size:12px}
 /* 잠금 */
 body.locked .top,body.locked main{display:none}
 #lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:100;padding:20px}
@@ -159,6 +167,7 @@ body:not(.locked) #lock{display:none}
       <div class="card"><h3>📊 월별 발행 수 (주제별)</h3><p class="cdesc">최근 12개월</p><div class="cbox"><canvas id="cMonthly"></canvas></div></div>
       <div class="card"><h3>📈 방문자 흐름</h3><p class="cdesc">점선 = 이벤트 메모 (예: AI 규제, 로직 변경)</p><div class="cbox"><canvas id="cVisitMini"></canvas></div></div>
     </div>
+    <div class="card"><h3>🐶 애견동반 글 묶어보기</h3><p class="cdesc">제목·태그·카테고리에 애견·강아지·반려견·펫이 들어간 글을 묶었어요. 동반 = 여행·맛집·리빙 글, 케어 = 사탕이(강아지) 카테고리 글</p><div id="dogBox"></div></div>
     <div class="card"><h3>🆕 최근 발행 글</h3><p class="cdesc">공감·댓글은 데이터 기준일 기준이에요.</p><div class="tw"><table id="tRecent"></table></div></div>
   </section>
 
@@ -171,6 +180,11 @@ body:not(.locked) #lock{display:none}
       <div class="tbar"><h3 style="margin:0;flex:1">🗓 이번 주 발행 플랜</h3><button class="btn pri sm" onclick="openFeed()">+ 글 계획 추가</button></div>
       <p class="cdesc">오늘부터 7일. 칸을 누르면 그날 글을 계획하거나 수정할 수 있어요.</p>
       <div class="grid g7" id="week7"></div>
+    </div>
+    <div class="card">
+      <h3>🍂 리빙·여행 시즌 캘린더</h3>
+      <p class="cdesc">홈피드는 계절 소재 반응이 좋아요. 시즌 2~3주 전에 발행하면 유리해요. '+ 계획'을 누르면 바로 발행 계획에 들어가요.</p>
+      <div class="grid g2" id="season"></div>
     </div>
     <div class="card">
       <div class="tbar"><h3 style="margin:0;flex:1">📝 발행 계획·기록</h3><span id="feedFilter"></span></div>
@@ -206,6 +220,7 @@ body:not(.locked) #lock{display:none}
       <div class="card"><h3>🚪 유입 경로</h3><p class="cdesc" id="srcDesc">통계 입력 → 유입 경로에서 넣어주세요.</p><div class="cbox sm"><canvas id="cSrc"></canvas></div></div>
       <div class="card"><h3>🔑 유입 키워드</h3><p class="cdesc" id="kwDesc">통계 입력 → 유입 키워드에서 넣어주세요.</p><div id="kwList"></div></div>
     </div>
+    <div class="card"><h3>👥 구독자 변화</h3><p class="cdesc">구독자 수는 매일 자동으로 쌓여요. 막대 = 그날 발행한 글 수 (글 올린 뒤 구독자가 느는지 확인해요)</p><div class="grid g4" id="subKpis" style="margin-bottom:14px"></div><div class="cbox"><canvas id="cSubs"></canvas></div></div>
     <div class="card"><h3>🗒 일별 기록</h3><div class="tw"><table id="tDaily"></table></div></div>
   </section>
 
@@ -214,10 +229,14 @@ body:not(.locked) #lock{display:none}
     <h1>검색 노출</h1>
     <p class="desc" id="seoDesc"></p>
     <div class="grid g4" id="seoKpis"></div>
-    <div class="card" style="margin-top:16px">
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>🚨 새 글 누락 감지</h3><p class="cdesc">최근 14일 글 중 발행 다음 날에도 제목 검색 1위가 아닌 글이에요. 누락이면 빨리 수정·재발행을 검토해요.</p><div id="missBox"></div></div>
+      <div class="card"><h3>📉 노출 추이</h3><p class="cdesc">매일 확인한 최근 180일 글의 노출 개수. 점선 = 이벤트 메모</p><div class="cbox sm"><canvas id="cSeo"></canvas></div></div>
+    </div>
+    <div class="card">
       <div class="tbar"><span id="seoFilter"></span></div>
       <div class="tw"><table id="tSeo"></table></div>
-      <p class="note" style="margin-top:10px">· 키워드 순위 = 그 키워드로 네이버 블로그 탭 검색 시 이 글의 순위 (30위까지 확인).<br>· 제목 순위 = 글 제목 전체로 검색했을 때 순위. 1위가 아니면 누락·저품질 신호일 수 있어요.<br>· 다른 글 = 같은 키워드에서 내 다른 글이 대신 잡힌 순위.</p>
+      <p class="note" style="margin-top:10px">· 키워드 순위 = 그 키워드로 네이버 블로그 탭 검색 시 이 글의 순위 (30위까지 확인).<br>· 제목 순위 = 글 제목 전체로 검색했을 때 순위. 1위가 아니면 누락·저품질 신호일 수 있어요.<br>· 다른 글 = 같은 키워드에서 내 다른 글이 대신 잡힌 순위.<br>· 변화 = 직전 확인 대비 키워드 순위 변화, 추이 = 최근 확인 기록(위로 갈수록 상위).<br>· 키워드 출처: <span class="src manual">지정</span> 직접 고른 키워드, <span class="src tag">태그</span> 글의 첫 번째 해시태그, <span class="src">자동</span> 제목·장소로 추정. <b>새 글은 본문 첫 번째 해시태그에 노리는 키워드를 넣어주세요.</b></p>
     </div>
   </section>
 
@@ -227,7 +246,13 @@ body:not(.locked) #lock{display:none}
     <p class="desc">전체 글의 공감·댓글을 비교해요. 제목 칸을 누르면 글로 이동해요.</p>
     <div class="grid g4" id="pKpis"></div>
     <div class="card" style="margin-top:16px">
-      <div class="tbar"><input id="pQ" placeholder="제목 검색" oninput="rPosts()" style="flex:1;min-width:180px"><select id="pG" onchange="rPosts()"><option value="">전체 주제</option><option>여행</option><option>리빙</option><option>맛집</option><option>기타</option></select><select id="pY" onchange="rPosts()"></select></div>
+      <div class="tbar"><h3 style="margin:0;flex:1">🔬 잘 되는 글 패턴</h3><span id="patRange"></span></div>
+      <p class="cdesc">조건별 평균 공감·댓글과 키워드 10위 안 비율이에요. 초록 줄 = 공감이 가장 높은 조건 (글 3개 이상인 조건만)</p>
+      <div id="patSum" class="chips" style="margin-top:0"></div>
+      <div class="grid g3 pt" id="patGrid"></div>
+    </div>
+    <div class="card">
+      <div class="tbar"><input id="pQ" placeholder="제목 검색" oninput="rPosts()" style="flex:1;min-width:180px"><select id="pG" onchange="rPosts()"><option value="">전체 주제</option><option>여행</option><option>리빙</option><option>맛집</option><option>기타</option><option value="dog">🐶 애견동반</option></select><select id="pY" onchange="rPosts()"></select></div>
       <div class="tw"><table id="tPosts"></table></div>
     </div>
   </section>
