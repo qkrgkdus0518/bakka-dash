@@ -2,8 +2,8 @@ const DATA = __DATA__;
 const GROUP_OF={'국내여행 더보기':'여행','해외여행 더보기':'여행','묵어봄':'여행','리빙':'리빙','요리 더보기':'리빙','맛집 더보기':'맛집'};
 const GROUPS=['여행','리빙','맛집','기타'];
 const GCOL={};const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const TODAY=new Date(Date.now()+9*36e5).toISOString().slice(0,10);
-const DAT=DATA.checkedAt;
+let TODAY=new Date(Date.now()+9*36e5).toISOString().slice(0,10);
+let DAT=DATA.checkedAt;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null||n===''||isNaN(n)?'-':Number(n).toLocaleString('ko-KR');
 const dAdd=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
@@ -24,7 +24,8 @@ const save=()=>window.__persist(ST);save();
 
 // ---- 글 ----
 const DOG_RE=/애견|강아지|반려견|반려동물|펫|댕댕|멍멍이|사탕이/;
-const POSTS=DATA.posts.map(p=>{const dog=DOG_RE.test(p.title+' '+(p.tags||[]).join(' ')+' '+p.cat);return {...p,g:GROUP_OF[p.cat]||'기타',m:p.date.slice(0,7),dog,dk:dog?(p.cat.includes('사탕이')?'케어':'동반'):null}});
+const toPost=p=>{const dog=DOG_RE.test(p.title+' '+(p.tags||[]).join(' ')+' '+p.cat);return {...p,g:GROUP_OF[p.cat]||'기타',m:p.date.slice(0,7),dog,dk:dog?(p.cat.includes('사탕이')?'케어':'동반'):null}};
+const POSTS=DATA.posts.map(toPost);
 const dogMark=p=>p.dog?` <span class="badge g-여행 dog" title="애견${p.dk}">🐶 ${p.dk}</span>`:'';
 const SEO=POSTS.filter(p=>p.kw&&!p.pending);
 const PEND=POSTS.filter(p=>p.pending);
@@ -58,7 +59,7 @@ const kpi=(l,v,s)=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v
 // ===== 통합 현황 =====
 function goalOf(){return Math.round(ST.set.week*4.3*ST.set.share/100)}
 function rOverview(){
-  ovDesc.innerHTML=`${esc(DATA.blog.name)} · 마지막 자동 업데이트 <b>${DATA.updatedAt||DAT}</b> (매일 아침·밤 자동 갱신)`;
+  ovDesc.innerHTML=`${esc(DATA.blog.name)} · 마지막 자동 업데이트 <b>${DATA.updatedAt||DAT}</b> (아침·밤 자동 갱신 · 발행 후 수동 동기화 가능)`;
   const vs=visitSeries().filter(x=>x.visit!=null);const last=vs.at(-1);const prev=vs.slice(-8,-1).map(x=>x.visit);
   const lastPost=POSTS[0];const gap=dDiff(TODAY,lastPost.date);
   const subsHist=Object.entries(ST.daily).filter(([d,m])=>m.subs).sort();const subs=subsHist.length?subsHist.at(-1)[1].subs:DATA.blog.subscribers;
@@ -337,3 +338,116 @@ async function checkHealth(){
 setTimeout(checkHealth,400);
 const RENDER={overview:rOverview,feed:rFeed,visit:rVisit,seo:rSeo,posts:rPosts,cal:rCal};
 go((location.hash||'#overview').slice(1)||'overview');
+
+// ===== 원클릭 최신 데이터 동기화 =====
+(() => {
+  const API='https://api.github.com/repos/'+REPO;
+  const AUTH='bakkaDash.syncAuth.v1', PENDING='bakkaDash.syncPending.v1';
+  const workflow='https://github.com/'+REPO+'/actions/workflows/update.yml';
+  let busy=false, token='', pending=null;
+  const bar=document.createElement('div');
+  bar.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px';
+  bar.innerHTML='<button class="btn pri" id="syncNow">최신 데이터 동기화</button><button class="btn" id="syncSettings">동기화 연결 설정</button><span class="note" id="syncStatus" role="status" aria-live="polite">글 발행 후 누르면 최신 글·공감·댓글·방문자를 다시 가져와요.</span>';
+  document.getElementById('ovDesc').after(bar);
+  const btn=bar.querySelector('#syncNow'), status=bar.querySelector('#syncStatus');
+  const setStatus=t=>status.textContent=t;
+  function setBusy(v){busy=v;btn.disabled=v;btn.textContent=v?'동기화 중…':'최신 데이터 동기화'}
+  async function api(endpoint,options={}){
+    const response=await fetch(API+endpoint,{...options,headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+token,...(options.body?{'Content-Type':'application/json'}:{})},signal:AbortSignal.timeout(15000)});
+    if(!response.ok){if(response.status===401)throw Error('연결 인증이 만료됐어요. 연결 설정에서 다시 등록해 주세요.');if(response.status===403||response.status===404)throw Error('저장소 선택과 Actions 읽기·쓰기 권한을 확인해 주세요.');throw Error('GitHub 요청에 실패했어요 ('+response.status+'). 잠시 뒤 다시 시도해 주세요.');}
+    return response.status===204?null:response.json();
+  }
+  async function readToken(){
+    if(token)return token;
+    const raw=localStorage.getItem(AUTH);if(!raw)return '';
+    try{const obj=JSON.parse(raw);token=await _dec(_SK,obj.iv,obj.ct);return token}catch(e){throw Error('저장된 인증을 열지 못했어요. 연결 설정에서 다시 등록해 주세요.')}
+  }
+  async function storeToken(value){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},_SK,_te.encode(value));
+    localStorage.setItem(AUTH,JSON.stringify({iv:_b64(iv),ct:_b64(ct)}));
+  }
+  function settings(){
+    if(document.getElementById('syncModal'))return;
+    const modal=document.createElement('div');modal.className='modal on';modal.id='syncModal';
+    modal.innerHTML=`<div class="mbox" style="width:min(580px,100%)"><div style="display:flex;align-items:center;gap:12px"><h3 style="flex:1;margin:0">원클릭 동기화 연결</h3><button class="btn" id="syncClose">닫기</button></div><p class="note" style="line-height:1.9">최초 한 번만 GitHub의 fine-grained 토큰을 연결해 주세요.<br>Resource owner: <b>qkrgkdus0518</b><br>Repository access: <b>Only select repositories → bakka-dash</b><br>Repository permissions: <b>Actions → Read and write</b>만 추가<br>만료 기간은 30일을 권장해요. 만료되면 다시 연결해 주세요.</p><p class="note"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub에서 제한된 토큰 만들기</a></p><label for="syncToken">GitHub 연결 토큰</label><input id="syncToken" type="password" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin:8px 0" placeholder="여기에만 입력하세요. 채팅에는 보내지 마세요."><p class="note">인증값은 이 브라우저에 대시보드 비밀번호로 암호화되어 저장돼요. 공개 코드·수집 기록·입력값 내보내기에는 포함되지 않아요. 같은 기기를 신뢰할 수 있을 때만 연결해 주세요.</p><div id="syncConnectMsg" class="note" role="status" aria-live="polite"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn pri" id="syncConnect">연결 저장</button><button class="btn del" id="syncDisconnect">이 브라우저 연결 해제</button></div></div>`;
+    document.body.appendChild(modal);
+    const input=modal.querySelector('#syncToken'), msg=modal.querySelector('#syncConnectMsg'), connect=modal.querySelector('#syncConnect');
+    const close=()=>{input.value='';modal.remove()};
+    modal.querySelector('#syncClose').onclick=close;
+    modal.onclick=e=>{if(e.target===modal)close()};
+    modal.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+    modal.querySelector('#syncDisconnect').onclick=()=>{if(busy){msg.textContent='진행 중인 동기화 확인이 끝난 뒤 해제해 주세요.';return}localStorage.removeItem(AUTH);token='';msg.textContent='이 브라우저의 연결을 해제했어요. GitHub에서도 토큰을 삭제하면 권한이 완전히 취소돼요.';setStatus('연결 설정이 필요해요.');};
+    connect.onclick=async()=>{
+      if(busy){msg.textContent='진행 중인 동기화 확인이 끝난 뒤 변경해 주세요.';return}
+      const value=input.value.trim();if(!/^github_pat_[A-Za-z0-9_]+$/.test(value)){msg.textContent='이 저장소만 선택한 fine-grained 토큰을 입력해 주세요.';return}
+      connect.disabled=true;const previous=token;token=value;
+      try{await api('/actions/workflows/update.yml');await storeToken(value);input.value='';msg.textContent='연결됐어요. 이제 최신 데이터 동기화 버튼을 누르세요.';setStatus('원클릭 동기화 연결 완료.');}
+      catch(e){token=previous;msg.textContent=e.message}
+      finally{connect.disabled=false}
+    };
+    input.focus();
+  }
+  function savePending(){sessionStorage.setItem(PENDING,JSON.stringify(pending))}
+  function clearPending(){pending=null;sessionStorage.removeItem(PENDING)}
+  async function latestData(){
+    const url=new URL(location.href);url.hash='';url.searchParams.set('_sync',Date.now());
+    const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error('배포된 화면을 아직 불러오지 못했어요.');
+    const html=await response.text();const doc=new DOMParser().parseFromString(html,'text/html');
+    const enc=JSON.parse(doc.getElementById('enc').textContent);
+    return window.__readLatestData(enc);
+  }
+  async function applyData(next){
+    if(!next||next.blog?.id!==DATA.blog.id||!Array.isArray(next.posts)||!next.posts.length||!Array.isArray(next.visitors))throw Error('새 데이터 형식을 확인하지 못했어요.');
+    Object.keys(DATA).forEach(k=>delete DATA[k]);Object.assign(DATA,next);
+    TODAY=new Date(Date.now()+9*36e5).toISOString().slice(0,10);DAT=DATA.checkedAt;
+    POSTS.splice(0,POSTS.length,...DATA.posts.map(toPost));
+    SEO.splice(0,SEO.length,...POSTS.filter(p=>p.kw&&!p.pending));
+    PEND.splice(0,PEND.length,...POSTS.filter(p=>p.pending));
+    DATA.visitors.forEach(v=>{if(!v.partial)ST.autoV[v.date]=v.cnt});
+    await save();refresh();if(DATA.warnings?.length)showHealth(DATA.warnings.map(w=>'일부 데이터 수집 실패: '+w));
+  }
+  async function poll(){
+    if(!pending)return;
+    if(Date.now()>(pending.waitUntil||pending.started+20*60*1000)){setBusy(false);setStatus('아직 완료되지 않았어요. 진행 확인 버튼으로 이어서 확인할 수 있어요.');btn.textContent='진행 확인';return}
+    try{
+      let run;
+      if(pending.runId)run=await api('/actions/runs/'+pending.runId);
+      else{const result=await api('/actions/workflows/update.yml/runs?event=workflow_dispatch&branch=main&per_page=30');run=result.workflow_runs?.find(r=>r.display_title?.includes(pending.requestId));if(run){pending.runId=run.id;pending.url=run.html_url;savePending()}}
+      if(!run)setStatus('GitHub 실행 대기 중… 보통 몇 분 안에 반영돼요.');
+      else if(run.status!=='completed')setStatus('최신 글·통계 수집 및 사이트 배포 중… ('+(run.status==='queued'?'대기':'실행 중')+')');
+      else if(run.conclusion!=='success'){clearPending();setBusy(false);setStatus('동기화가 완료되지 않았어요 ('+run.conclusion+'). GitHub 실행 기록을 확인해 주세요.');return}
+      else{
+        setStatus('배포 완료. 최신 데이터를 확인하고 있어요…');
+        const next=await latestData();
+        // GitHub Pages CDN이 이전 파일을 반환하면 성공으로 표시하지 않음.
+        if(next.updatedAt&&new Date(next.updatedAt.replace(' ','T')+':00+09:00').getTime()>=Math.floor(pending.started/60000)*60000){
+          await applyData(next);clearPending();setBusy(false);
+          setStatus('동기화 완료 · '+DATA.updatedAt+' · 최신 글 '+(POSTS[0]?.date||'')+(DATA.warnings?.length?' · 일부 항목 수집 경고 있음':''));return;
+        }
+        setStatus('배포 완료. CDN에 최신 화면이 반영되기를 기다리고 있어요…');
+      }
+      setTimeout(poll,12000);
+    }catch(e){
+      if(/만료|권한|저장소 선택/.test(e.message)){setBusy(false);setStatus(e.message+' 진행 확인 버튼으로 이어서 확인해 주세요.');btn.textContent='진행 확인';return}
+      setStatus('연결이 잠시 불안정해요. 재확인 중…');setTimeout(poll,15000);
+    }
+  }
+  btn.onclick=async()=>{
+    if(busy)return;
+    try{
+      if(!await readToken()){settings();return}
+      if(pending){pending.waitUntil=Date.now()+20*60*1000;savePending();setBusy(true);poll();return}
+      setBusy(true);setStatus('동기화 실행 요청 중…');
+      pending={requestId:crypto.randomUUID(),started:Date.now()};savePending();
+      try{await api('/actions/workflows/update.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{refresh_mode:'quick',request_id:pending.requestId}})})}
+      catch(e){if(/만료|권한|저장소 선택|GitHub 요청/.test(e.message))clearPending();throw e}
+      setStatus('동기화가 시작됐어요. 이 화면을 열어두면 완료 후 자동으로 반영돼요.');setTimeout(poll,3000);
+    }catch(e){setBusy(false);setStatus(e.message+(pending?' 요청이 접수됐을 수 있어요. 진행 확인을 눌러 확인해 주세요.':''));if(pending)btn.textContent='진행 확인'}
+  };
+  bar.querySelector('#syncSettings').onclick=settings;
+  const runs=document.createElement('a');runs.href=workflow;runs.target='_blank';runs.rel='noopener noreferrer';runs.className='note';runs.textContent='실행 기록';bar.appendChild(runs);
+  try{pending=JSON.parse(sessionStorage.getItem(PENDING)||'null');if(pending){setBusy(true);readToken().then(t=>{if(t)poll();else{setBusy(false);setStatus('연결 설정 후 진행 확인을 눌러 주세요.');btn.textContent='진행 확인'}}).catch(e=>{setBusy(false);setStatus(e.message)})}}catch(e){clearPending()}
+})();
+
