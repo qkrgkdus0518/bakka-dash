@@ -304,11 +304,36 @@ function importData(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try
 function resetData(){if(confirm('직접 입력한 값을 모두 지울까요? (자동 수집 데이터는 그대로예요)')){ST={theme:ST.theme};norm();DATA.visitors.forEach(v=>{if(!v.partial)ST.autoV[v.date]=v.cnt});save();closeModal();refresh()}}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();closeFeed()}});
 
-// ===== 업데이트 상태 경고 =====
-(function(){const msgs=[...(DATA.warnings||[])];
-  if(DATA.updatedAt){const up=new Date(DATA.updatedAt.replace(' ','T')+':00+09:00');const hrs=(Date.now()-up)/36e5;if(hrs>36)msgs.unshift(`자동 업데이트가 ${Math.floor(hrs/24)}일째 멈춰 있어요 (마지막 ${DATA.updatedAt})`)}
-  if(!msgs.length)return;const b=document.createElement('div');b.className='chip r';b.style.cssText='display:block;margin:0 0 18px;padding:12px 16px;border-radius:12px;font-size:13px;line-height:1.7';
-  b.innerHTML='⚠️ <b>데이터 업데이트에 문제가 있어요</b><br>'+msgs.map(m=>'· '+esc(m)).join('<br>')+'<br><span style="font-weight:500">네이버 구조가 바뀌었을 수 있어요. GitHub bakka-dash → Actions에서 Run workflow를 한 번 눌러보고, 그래도 계속 뜨면 Aside에 "대시보드 업데이트 고쳐줘"라고 말해주세요.</span>';
-  document.querySelector('main').prepend(b)})();
+// ===== 업데이트 상태 점검 → 팝업 =====
+const REPO='qkrgkdus0518/bakka-dash';
+function showHealth(msgs){
+  if(!msgs.length)return;
+  const key=TODAY+'|'+msgs.join('|');if(ST.healthHide===key)return;
+  const m=document.createElement('div');m.className='modal on';m.id='hmodal';
+  m.innerHTML=`<div class="mbox" style="width:min(520px,100%)"><h3 style="margin:0 0 10px;color:var(--r-fg)">⚠️ 자동 업데이트에 문제가 있어요</h3>
+   <div style="background:var(--r-bg);border:1px solid var(--r-bd);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.8">${msgs.map(x=>'· '+esc(x)).join('<br>')}</div>
+   <p class="note" style="margin:12px 0 0">네이버 구조가 바뀌었거나 일시적인 오류일 수 있어요.<br>1) <a href="https://github.com/${REPO}/actions/workflows/update.yml" target="_blank" style="color:var(--accent2)">GitHub Actions</a>에서 <b>Run workflow</b>를 한 번 눌러 다시 실행해 보세요.<br>2) 그래도 계속 뜨면 Aside에 <b>"대시보드 업데이트 고쳐줘"</b>라고 말해주세요.</p>
+   <div style="display:flex;gap:8px;margin-top:16px;align-items:center"><label class="note" style="flex:1;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hHide">오늘은 이 알림 그만 보기</label><button class="btn pri" id="hOk">확인</button></div></div>`;
+  document.body.appendChild(m);
+  hOk.onclick=()=>{if(hHide.checked){ST.healthHide=key;save()}m.remove()};
+}
+async function checkHealth(){
+  const msgs=(DATA.warnings||[]).map(w=>'일부 데이터 수집 실패: '+w);
+  const up=DATA.updatedAt?new Date(DATA.updatedAt.replace(' ','T')+':00+09:00'):null;
+  let failed=false;
+  try{
+    const ctl=new AbortController();setTimeout(()=>ctl.abort(),6000);
+    const j=await (await fetch(`https://api.github.com/repos/${REPO}/actions/runs?per_page=5`,{signal:ctl.signal})).json();
+    const runs=(j.workflow_runs||[]).filter(r=>r.status==='completed');
+    const last=runs[0];
+    if(last&&last.conclusion!=='success'&&up&&new Date(last.run_started_at||last.created_at)>new Date(up.getTime()+60*1000)){
+      failed=true;const t=new Date(new Date(last.run_started_at||last.created_at).getTime()+9*36e5).toISOString().slice(0,16).replace('T',' ');
+      msgs.unshift(`가장 최근 자동 업데이트(${t})가 실패했어요. 지금 보이는 건 ${DATA.updatedAt} 데이터예요.`);
+    }
+  }catch(e){}
+  if(up&&!failed){const hrs=(Date.now()-up)/36e5;if(hrs>18)msgs.unshift(`자동 업데이트가 ${Math.floor(hrs)}시간째 멈춰 있어요 (마지막 ${DATA.updatedAt}). GitHub 자동 실행이 꺼졌을 수 있어요.`)}
+  showHealth(msgs);
+}
+setTimeout(checkHealth,400);
 const RENDER={overview:rOverview,feed:rFeed,visit:rVisit,seo:rSeo,posts:rPosts,cal:rCal};
 go((location.hash||'#overview').slice(1)||'overview');
