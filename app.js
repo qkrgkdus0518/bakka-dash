@@ -347,7 +347,7 @@ go((location.hash||'#overview').slice(1)||'overview');
   let busy=false, token='', pending=null;
   const bar=document.createElement('div');
   bar.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px';
-  bar.innerHTML='<button class="btn pri" id="syncNow">최신 데이터 동기화</button><button class="btn" id="syncSettings">동기화 연결 설정</button><span class="note" id="syncStatus" role="status" aria-live="polite">글 발행 후 누르면 최신 글·공감·댓글·방문자를 다시 가져와요.</span>';
+  bar.innerHTML='<button class="btn pri" id="syncNow">최신 데이터 동기화</button><button class="btn" id="syncSettings">동기화 연결 설정</button><span class="note" id="syncStatus" role="status" aria-live="polite">최신 글·공감·댓글·방문자를 갱신해요. 검색 순위는 정기 검사 기준이에요.</span>';
   document.getElementById('ovDesc').after(bar);
   const btn=bar.querySelector('#syncNow'), status=bar.querySelector('#syncStatus');
   const setStatus=t=>status.textContent=t;
@@ -422,7 +422,7 @@ go((location.hash||'#overview').slice(1)||'overview');
         setStatus('배포 완료. 최신 데이터를 확인하고 있어요…');
         const next=await latestData();
         // GitHub Pages CDN이 이전 파일을 반환하면 성공으로 표시하지 않음.
-        if(next.updatedAt&&new Date(next.updatedAt.replace(' ','T')+':00+09:00').getTime()>=Math.floor(pending.started/60000)*60000){
+        if(String(next.buildId)===String(run.id)){
           await applyData(next);clearPending();setBusy(false);
           setStatus('동기화 완료 · '+DATA.updatedAt+' · 최신 글 '+(POSTS[0]?.date||'')+(DATA.warnings?.length?' · 일부 항목 수집 경고 있음':''));return;
         }
