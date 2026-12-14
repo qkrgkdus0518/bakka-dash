@@ -27,7 +27,7 @@ async function get(url, as = 'json', opt = H) {
 }
 
 const hist = JSON.parse(await fs.readFile('history.json', 'utf8').catch(() => '{}'));
-for (const k of ['visitors', 'ranks', 'kw', 'kwSrc', 'subs', 'tags', 'tagAt', 'rh', 'seoDaily']) hist[k] ??= {};
+for (const k of ['visitors', 'ranks', 'kw', 'kwSrc', 'subs', 'tags', 'tagAt', 'tagStatus', 'rh', 'seoDaily']) hist[k] ??= {};
 
 // 1) 블로그 정보
 const info = (await get(`https://m.blog.naver.com/api/blogs/${B}`)).result;
@@ -56,43 +56,69 @@ try {
 } catch (e) { console.log('방문자 수집 실패', e.message); }
 if (!hist.visitors[dAdd(TODAY, -1)]) WARN.push('방문자 수를 가져오지 못했어요');
 
-// 4) 태그 (최근 3일 글은 매일 새로, 나머지는 저장된 값 사용)
+// ---- 발행 시 등록한 첫 번째 해시태그만 키워드로 사용 ----
+const KEYWORD_RULE = 'first-published-hashtag-v1';
+function migrateKeywordHistory(history, date) {
+  if (history.keywordRule === KEYWORD_RULE) return false;
+  // 방문자·구독자 기록은 유지하고, 이전 수동/제목 추정 키워드와 순위만 초기화.
+  for (const key of ['kw', 'kwSrc', 'ranks', 'rh', 'seoDaily', 'tags', 'tagAt', 'tagStatus']) history[key] = {};
+  history.rankedAt = null;
+  history.keywordRule = KEYWORD_RULE;
+  history.keywordSince = date;
+  return true;
+}
+function publishedTags(payload, logNo) {
+  if (!Array.isArray(payload?.taglist)) throw new Error('등록 태그 응답 형식 오류');
+  if (payload.taglist.length === 0) return []; // 공개 글에서 등록 태그가 없으면 빈 목록을 반환함
+  const item = payload.taglist.find(row => String(row.logno) === String(logNo));
+  if (!item || item.msg || typeof item.tagName !== 'string') throw new Error('글의 등록 태그를 확인하지 못했어요');
+  // 이 API의 tagName은 UTF-8 URI 인코딩된 쉼표 구분 목록이며 발행 태그 순서를 유지함.
+  const decoded = decodeURIComponent(item.tagName);
+  return [...new Set(decoded.split(',').map(tag => tag.trim().replace(/^#+/, '')).filter(Boolean))];
+}
+function setFirstTagKeyword(history, post) {
+  const keyword = history.tags[post.no]?.[0] || '';
+  if (history.kw[post.no] !== keyword || history.kwSrc[post.no] !== 'tag') {
+    delete history.ranks[post.no];
+    delete history.rh[post.no];
+  }
+  if (keyword) { history.kw[post.no] = keyword; history.kwSrc[post.no] = 'tag'; }
+  else { delete history.kw[post.no]; delete history.kwSrc[post.no]; }
+}
+
+const migratedKeywordRule = migrateKeywordHistory(hist, TODAY);
 const targets = posts.filter(p => dDiff(TODAY, p.date) <= WINDOW);
 let tagFetched = 0, tagFail = 0;
-for (const p of targets) {
+// 기존 글도 모두 새 등록 태그 소스로 확인. 이후에는 하루 캐시, 최근 3일 글은 매 실행 확인.
+for (const p of posts) {
   const fresh = dDiff(TODAY, p.date) <= 3;
-  if (hist.tags[p.no] && !(fresh && hist.tagAt[p.no] !== TODAY)) continue;
+  if (!migratedKeywordRule && !fresh && hist.tagAt[p.no] === TODAY && Array.isArray(hist.tags[p.no])) continue;
   try {
-    const t = await get(`https://blog.naver.com/PostView.naver?blogId=${B}&logNo=${p.no}&redirect=Dlog&widgetTypeCall=true&directAccess=false`, 'text');
-    // 본문에 넣은 해시태그(#태그) = 글 태그. 첫 번째 태그를 대표 키워드로 씀
-    hist.tags[p.no] = [...new Set([...t.matchAll(/class="__se-hash-tag"[^>]*>\s*#([^<]+)</g)].map(m => m[1].trim()).filter(Boolean))].slice(0, 10);
-    hist.tagAt[p.no] = TODAY; tagFetched++;
-  } catch (e) { console.log('태그 실패', p.no); tagFail++; }
-  await sleep(300);
+    const payload = await get(`https://blog.naver.com/BlogTagListInfo.naver?blogId=${B}&logNoList=${p.no}&logType=mylog`);
+    const tags = publishedTags(payload, p.no);
+    hist.tags[p.no] = tags; hist.tagAt[p.no] = TODAY;
+    hist.tagStatus[p.no] = tags.length ? 'ok' : 'none'; tagFetched++;
+  } catch (e) {
+    hist.tagStatus[p.no] = hist.tags[p.no]?.length ? 'stale' : 'failed';
+    console.log('등록 태그 조회 실패', p.no, e.message); tagFail++;
+  }
+  await sleep(250);
 }
-console.log('태그 새로 확인', tagFetched);
-if (tagFail && !tagFetched) WARN.push('글 태그를 가져오지 못했어요');
-
-// 5) 키워드 정하기: 직접 지정 > 첫 번째 태그 > 자동 추정
-const STOP = new Set(['추천', '후기', '솔직후기', '리뷰', '방문', '직접', '내돈내산', '정리', '소개', '방법', '먹어봤어요', '다녀왔어요', '추천해요', '알려드릴게요']);
-const autoKw = p => p.place || p.title.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).slice(0, 3).join(' ');
-for (const p of targets) {
-  let kw, src;
-  if (hist.kwSrc[p.no] === 'manual' && hist.kw[p.no]) { kw = hist.kw[p.no]; src = 'manual'; }
-  else if (hist.tags[p.no]?.length) { kw = hist.tags[p.no][0]; src = 'tag'; }
-  else { kw = autoKw(p); src = 'auto'; }
-  if (hist.kw[p.no] && hist.kw[p.no] !== kw) { delete hist.rh[p.no]; delete hist.ranks[p.no]; }
-  hist.kw[p.no] = kw; hist.kwSrc[p.no] = src;
-}
+console.log(`등록 태그 확인: 성공 ${tagFetched}, 실패 ${tagFail}`);
+if ((migratedKeywordRule && tagFail) || (!tagFetched && tagFail)) throw new Error('등록 태그를 모두 확인하지 못해 이전 데이터를 보존하고 배포를 중단해요');
+if (!posts.some(p => hist.tags[p.no]?.length)) throw new Error('모든 등록 태그가 비어 있어 수집 이상 여부를 확인하기 전까지 이전 데이터를 보존해요');
+if (tagFail) WARN.push(`등록 태그 ${tagFail}개를 확인하지 못했어요. 검증된 저장 태그가 없는 글은 순위를 계산하지 않아요`);
+for (const p of posts) if (hist.tagStatus[p.no] === 'ok' || hist.tagStatus[p.no] === 'none') setFirstTagKeyword(hist, p);
 
 // 6) 검색 노출 순위 (하루 한 번 / 수동 실행 시 다시)
 async function ranks(q) {
   const t = await get('https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query=' + encodeURIComponent(q), 'text', { headers: { 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9' } });
   return [...new Set([...t.matchAll(/https?:\/\/(?:m\.)?blog\.naver\.com\/([A-Za-z0-9_-]+)\/(\d{9,})/g)].map(m => m[1] + '/' + m[2]))];
 }
-const missing = targets.filter(p => hist.kw[p.no] && (!hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY));
+const rankCandidates = targets.filter(p => hist.tagStatus[p.no] === 'ok' && hist.kw[p.no]);
+const missing = rankCandidates.filter(p => hist.kw[p.no] && (!hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY));
 if (process.env.REFRESH_MODE !== 'quick' && (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1' || missing.length)) {
-  const list = (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1') ? targets : missing;
+  const list = (hist.rankedAt !== TODAY || process.env.FORCE_RANK === '1') ? rankCandidates : missing;
   let ok = 0, fail = 0;
   for (const p of list) {
     const kw = hist.kw[p.no];
@@ -113,11 +139,11 @@ if (process.env.REFRESH_MODE !== 'quick' && (hist.rankedAt !== TODAY || process.
     } catch (e) { fail++; }
   }
   console.log(`순위 확인: ${list.length}개 중 성공 ${ok}, 실패 ${fail}`);
-  if (list.length && fail > ok) WARN.push(`검색 순위 확인이 대부분 실패했어요 (${list.length}개 중 ${fail}개)`);
-  else if (list.length >= 10 && ok && targets.every(p => !hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY || (!hist.ranks[p.no].kwRank && !hist.ranks[p.no].titleRank))) WARN.push('검색 순위가 전부 30위 밖으로 나와요 (검색 결과 구조가 바뀌었을 수 있어요)');
+  if (fail) WARN.push(`검색 순위 ${list.length}개 중 ${fail}개는 확인하지 못했어요. 해당 글은 확인 대기 또는 마지막 확인일 기준으로 표시해요`);
+  else if (list.length >= 10 && ok && rankCandidates.every(p => !hist.ranks[p.no] || hist.ranks[p.no].at !== TODAY || (!hist.ranks[p.no].kwRank && !hist.ranks[p.no].titleRank))) WARN.push('검색 순위가 전부 30위 밖으로 나와요 (검색 결과 구조가 바뀌었을 수 있어요)');
   if (ok) {
     hist.rankedAt = TODAY;
-    const rs = targets.map(p => hist.ranks[p.no]).filter(r => r && r.at === TODAY);
+    const rs = rankCandidates.map(p => hist.ranks[p.no]).filter(r => r && r.at === TODAY);
     hist.seoDaily[TODAY] = { n: rs.length, top10: rs.filter(r => r.kwRank && r.kwRank <= 10).length, top30: rs.filter(r => r.kwRank).length, title1: rs.filter(r => r.titleRank === 1).length };
   }
 }
@@ -125,6 +151,7 @@ if (process.env.REFRESH_MODE !== 'quick' && (hist.rankedAt !== TODAY || process.
 // 7) 데이터 묶기
 const inWin = p => dDiff(TODAY, p.date) <= WINDOW;
 const DATA = {
+  keywordRule: hist.keywordRule, keywordSince: hist.keywordSince,
   checkedAt: TODAY, updatedAt: NOW, buildId: process.env.GITHUB_RUN_ID || null, rankedAt: hist.rankedAt || null,
   blog: { id: B, name: info.blogName, nick: info.nickName, subscribers: info.subscriberCount, totalVisitors: info.totalVisitorCount, profile: info.profileImagePath },
   visitors: Object.entries(hist.visitors).sort().map(([date, cnt]) => ({ date, cnt })),
@@ -132,9 +159,11 @@ const DATA = {
   posts: posts.map(p => {
     const o = { no: p.no, title: p.title, date: p.date, h: p.h, cat: p.cat, s: p.s, c: p.c, thumb: p.thumb, url: p.url };
     if (hist.tags[p.no]?.length) o.tags = hist.tags[p.no].slice(0, 6);
+    o.tagStatus = hist.tagStatus[p.no] || 'failed';
     const r = hist.ranks[p.no];
-    if (r && inWin(p)) Object.assign(o, { kw: r.kw, kwRank: r.kwRank, titleRank: r.titleRank, otherRank: r.otherRank, kwSrc: hist.kwSrc[p.no] || 'auto', rankAt: r.at, rh: (hist.rh[p.no] || []).slice(-30) });
-    else if (inWin(p) && hist.kw[p.no]) Object.assign(o, { kw: hist.kw[p.no], kwSrc: hist.kwSrc[p.no] || 'auto', pending: true });
+    if (hist.tagStatus[p.no] === 'ok' && r && r.kw === hist.tags[p.no]?.[0] && inWin(p)) Object.assign(o, { kw: r.kw, kwRank: r.kwRank, titleRank: r.titleRank, otherRank: r.otherRank, kwSrc: 'tag', rankAt: r.at, rh: (hist.rh[p.no] || []).slice(-30) });
+    else if (inWin(p) && hist.tagStatus[p.no] === 'ok' && hist.kw[p.no]) Object.assign(o, { kw: hist.kw[p.no], kwSrc: 'tag', pending: true });
+    else if (inWin(p)) Object.assign(o, { pending: true, noKeyword: true });
     return o;
   }),
 };
