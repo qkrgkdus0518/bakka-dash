@@ -27,7 +27,7 @@ const DOG_RE=/애견|강아지|반려견|반려동물|펫|댕댕|멍멍이|사�
 const toPost=p=>{const dog=DOG_RE.test(p.title+' '+(p.tags||[]).join(' ')+' '+p.cat);return {...p,g:GROUP_OF[p.cat]||'기타',m:p.date.slice(0,7),dog,dk:dog?(p.cat.includes('사탕이')?'케어':'동반'):null}};
 const POSTS=DATA.posts.map(toPost);
 const dogMark=p=>p.dog?` <span class="badge g-여행 dog" title="애견${p.dk}">🐶 ${p.dk}</span>`:'';
-const SEO=POSTS.filter(p=>p.kw&&!p.pending);
+const SEO=POSTS.filter(p=>p.kwSrc==='tag'&&p.kw&&!p.pending);
 const PEND=POSTS.filter(p=>p.pending);
 const rankCls=r=>r==null?'b-out':r<=5?'b-top':r<=10?'b-mid':'b-low';
 const rankTxt=r=>r==null?'30위 밖':r+'위';
@@ -100,7 +100,7 @@ const R31=r=>r==null?31:r;
 function trend(p){const h=p.rh||[];if(h.length<2)return {d:0,txt:'<span class="tr-same">-</span>'};const a=R31(h.at(-2)[1]),b=R31(h.at(-1)[1]);const d=a-b;return {d,txt:d>0?`<span class="tr-up">▲${d}</span>`:d<0?`<span class="tr-down">▼${-d}</span>`:'<span class="tr-same">—</span>'}}
 function spark(p){const h=(p.rh||[]).slice(-14);if(h.length<2)return '<span class="note">기록 쌓는 중</span>';const w=70,hh=20,xs=i=>2+i*(w-4)/(h.length-1),ys=r=>2+(R31(r)-1)*(hh-4)/30;const d=h.map((x,i)=>(i?'L':'M')+xs(i).toFixed(1)+' '+ys(x[1]).toFixed(1)).join(' ');return `<svg class="spark" width="${w}" height="${hh}"><path d="${d}" fill="none" stroke="${cv('--ch-line')}" stroke-width="1.6"/><circle cx="${xs(h.length-1)}" cy="${ys(h.at(-1)[1])}" r="2.2" fill="${cv('--ch-line')}"/></svg>`}
 function missList(){return SEO.filter(p=>dDiff(DAT,p.date)>=1&&dDiff(DAT,p.date)<=14&&p.titleRank!==1)}
-const srcBadge=s=>s==='manual'?'<span class="src manual">지정</span>':s==='tag'?'<span class="src tag">태그</span>':'<span class="src">자동</span>';
+const srcBadge=s=>s==='tag'?'<span class="src tag">첫 해시태그</span>':'<span class="src">확인 필요</span>';
 function rDog(){
   const grp=[['동반',POSTS.filter(p=>p.dk==='동반')],['케어',POSTS.filter(p=>p.dk==='케어')],['그 외',POSTS.filter(p=>!p.dog)]];
   const st=L=>{const s=L.filter(p=>p.kw&&!p.pending);return {n:L.length,n90:L.filter(p=>dDiff(TODAY,p.date)<90).length,s:L.length?avg(L.map(p=>p.s)):null,c:L.length?avg(L.map(p=>p.c)):null,t10:s.length?pct(s.filter(p=>p.kwRank&&p.kwRank<=10).length,s.length):null,ns:s.length}};
@@ -148,10 +148,10 @@ let seoF='all';
 function rSeo(){
   const t10=SEO.filter(p=>p.kwRank&&p.kwRank<=10),t30=SEO.filter(p=>p.kwRank),tOk=SEO.filter(p=>p.titleRank===1);
   const ups=SEO.filter(p=>trend(p).d>0),dns=SEO.filter(p=>trend(p).d<0);
-  seoDesc.innerHTML=`${DATA.rankedAt||DAT} 기준, 네이버 블로그 탭에서 확인한 최근 180일 글 ${SEO.length}개의 노출 순위예요. 매일 아침 자동으로 다시 확인하고 기록을 쌓아요.`;
+  seoDesc.innerHTML=`${DATA.rankedAt||'순위 확인 대기'} 기준, 최근 180일 글 ${SEO.length}개를 발행 시 등록한 <b>첫 번째 해시태그 그대로</b> 네이버 블로그 탭에서 검색한 순위예요. 제목 추정·수동 지정은 사용하지 않아요. ${DATA.keywordSince||DAT}부터 새 기준으로 통일해 다시 기록해요.`;
   seoKpis.innerHTML=[kpi('키워드 10위 안',t10.length+'개',pct(t10.length,SEO.length)+'%'),kpi('키워드 30위 안',t30.length+'개',pct(t30.length,SEO.length)+'%'),kpi('제목 검색 1위',tOk.length+'개',(SEO.length-tOk.length)+'개는 1위가 아님'),kpi('직전 확인 대비',`<span class="up">▲${ups.length}</span> <span class="down">▼${dns.length}</span>`,'순위가 오른 글 / 떨어진 글')].join('');
   const miss=missList();
-  missBox.innerHTML=(miss.length?miss.map(p=>`<div class="evl"><span class="badge b-out">누락 의심</span><span class="note">${p.date}</span><a class="ttl" style="flex:1;max-width:none" href="${p.url}" target="_blank">${esc(p.title)}</a><span class="note">제목 ${rankTxt(p.titleRank)}</span></div>`).join(''):'<div class="empty" style="padding:16px">최근 14일 글은 모두 제목 검색 1위예요 👍</div>')+(PEND.length?PEND.map(p=>`<div class="evl"><span class="badge b-mid">확인 대기</span><span class="note">${p.date}</span><span class="ttl" style="flex:1;max-width:none">${esc(p.title)}</span></div>`).join(''):'')+'<p class="note" style="margin-top:8px">누락은 발행 직후엔 정상일 수 있어요. 2~3일 지나도 계속 안 잡히면 제목·본문 수정을 검토해요.</p>';
+  missBox.innerHTML=(miss.length?miss.map(p=>`<div class="evl"><span class="badge b-out">누락 의심</span><span class="note">${p.date}</span><a class="ttl" style="flex:1;max-width:none" href="${p.url}" target="_blank">${esc(p.title)}</a><span class="note">제목 ${rankTxt(p.titleRank)}</span></div>`).join(''):'<div class="empty" style="padding:16px">검사 완료된 최근 14일 글에서는 제목 검색 누락 의심이 없어요.</div>')+(PEND.length?PEND.map(p=>`<div class="evl"><span class="badge b-mid">${p.noKeyword?(p.tagStatus==='none'?'등록 태그 없음':'태그 조회 대기'):'순위 확인 대기'}</span><span class="note">${p.date}</span><span class="ttl" style="flex:1;max-width:none">${esc(p.title)}</span></div>`).join(''):'')+'<p class="note" style="margin-top:8px">태그가 없는 글은 키워드 순위를 계산하지 않아요. 조회 실패는 태그 없음과 구분해 재확인해요. 빠른 동기화 후 순위 확인 대기인 글은 정기 순위 검사 때 확인해요. 누락은 발행 직후엔 정상일 수 있어요.</p>';
   const sdd=Object.keys(DATA.seoDaily||{}).sort();
   if(sdd.length){const days=[];for(let d=sdd[0];d<=sdd.at(-1);d=dAdd(d,1))days.push(d);const g=(d,k)=>DATA.seoDaily[d]?.[k]??null;
     mk('cSeo',{type:'line',data:{labels:days,datasets:[{label:'10위 안',data:days.map(d=>g(d,'top10')),borderColor:cv('--ch-line'),spanGaps:true,tension:.3,pointRadius:3},{label:'30위 안',data:days.map(d=>g(d,'top30')),borderColor:cv('--ch-line2'),spanGaps:true,tension:.3,pointRadius:3},{label:'제목 1위',data:days.map(d=>g(d,'title1')),borderColor:cv('--c-맛집'),spanGaps:true,tension:.3,pointRadius:3}]},options:{maintainAspectRatio:false,scales:{x:{ticks:dateTick,grid:{display:false}},y:{beginAtZero:true}},plugins:{legend:{position:'bottom'}}},plugins:[evPlugin]})}
@@ -159,7 +159,7 @@ function rSeo(){
   seoFilter.innerHTML=F.map(([k,l])=>`<button class="btn sm ${seoF===k?'on':''}" onclick="seoF='${k}';rSeo()">${l}</button>`).join(' ');
   const L=SEO.filter(p=>seoF==='all'||(seoF==='top'&&p.kwRank&&p.kwRank<=10)||(seoF==='mid'&&p.kwRank>10)||(seoF==='out'&&!p.kwRank)||(seoF==='up'&&trend(p).d>0)||(seoF==='down'&&trend(p).d<0)||(seoF==='notitle'&&p.titleRank!==1)||(seoF==='dog'&&p.dog)||p.g===seoF);
   const q=s=>'https://search.naver.com/search.naver?ssc=tab.blog.all&query='+encodeURIComponent(s);
-  tSeo.innerHTML='<tr><th>발행일</th><th>주제</th><th>제목</th><th>키워드</th><th>키워드 순위</th><th>변화</th><th>추이</th><th>제목 순위</th><th>다른 글</th><th></th></tr>'+(L.map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td><a class="ttl" style="max-width:340px" href="${p.url}" target="_blank">${esc(p.title)}</a>${dogMark(p)}</td><td style="white-space:nowrap">${esc(p.kw)}${srcBadge(p.kwSrc)}</td><td><span class="badge ${rankCls(p.kwRank)}">${rankTxt(p.kwRank)}</span></td><td>${trend(p).txt}</td><td>${spark(p)}</td><td><span class="badge ${p.titleRank===1?'b-top':rankCls(p.titleRank)}">${rankTxt(p.titleRank)}</span></td><td>${p.otherRank?p.otherRank+'위':'-'}</td><td><a class="btn sm" href="${q(p.kw)}" target="_blank">검색</a></td></tr>`).join('')||'<tr><td colspan="10"><div class="empty">해당하는 글이 없어요</div></td></tr>');
+  tSeo.innerHTML='<tr><th>발행일</th><th>주제</th><th>제목</th><th>첫 번째 해시태그</th><th>키워드 순위</th><th>변화</th><th>추이</th><th>제목 순위</th><th>다른 글</th><th></th></tr>'+(L.map(p=>`<tr><td>${p.date}</td><td>${gBadge(p.g)}</td><td><a class="ttl" style="max-width:340px" href="${p.url}" target="_blank">${esc(p.title)}</a>${dogMark(p)}</td><td style="white-space:nowrap">${esc(p.kw)}${srcBadge(p.kwSrc)}<div class="note">확인 ${esc(p.rankAt||'-')}</div></td><td><span class="badge ${rankCls(p.kwRank)}">${rankTxt(p.kwRank)}</span></td><td>${trend(p).txt}</td><td>${spark(p)}</td><td><span class="badge ${p.titleRank===1?'b-top':rankCls(p.titleRank)}">${rankTxt(p.titleRank)}</span></td><td>${p.otherRank?p.otherRank+'위':'-'}</td><td><a class="btn sm" href="${q(p.kw)}" target="_blank">검색</a></td></tr>`).join('')||'<tr><td colspan="10"><div class="empty">해당하는 글이 없어요</div></td></tr>');
 }
 
 // ===== 글별 성과 =====
@@ -403,7 +403,7 @@ go((location.hash||'#overview').slice(1)||'overview');
     Object.keys(DATA).forEach(k=>delete DATA[k]);Object.assign(DATA,next);
     TODAY=new Date(Date.now()+9*36e5).toISOString().slice(0,10);DAT=DATA.checkedAt;
     POSTS.splice(0,POSTS.length,...DATA.posts.map(toPost));
-    SEO.splice(0,SEO.length,...POSTS.filter(p=>p.kw&&!p.pending));
+    SEO.splice(0,SEO.length,...POSTS.filter(p=>p.kwSrc==='tag'&&p.kw&&!p.pending));
     PEND.splice(0,PEND.length,...POSTS.filter(p=>p.pending));
     DATA.visitors.forEach(v=>{if(!v.partial)ST.autoV[v.date]=v.cnt});
     await save();refresh();if(DATA.warnings?.length)showHealth(DATA.warnings.map(w=>'일부 데이터 수집 실패: '+w));
